@@ -104,9 +104,9 @@ npm run build
 3. **Akurasi Dashboard**: *TBD*
 
 ### Kontribusi Anggota Kelompok (4 Mahasiswa)
-| Nama | NRP | Peran / Kontribusi |
+| Nama | NRP | Role |
 | --- | --- | --- |
-| Anggota 1 | - | *TBD* |
+| Izzat Ilham Wahyudi | 5027251062 | Fullstack |
 | Anggota 2 | - | *TBD* |
 | Anggota 3 | - | *TBD* |
 | Anggota 4 | - | *TBD* |
