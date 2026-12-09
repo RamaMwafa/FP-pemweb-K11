@@ -8,7 +8,7 @@ Aplikasi web full-stack pemesanan kantin kampus online (*Final Project Pemrogram
 
 ## Tech Stack
 
-- **Backend (`backend/`)**: Node.js, Express 5, TypeScript, Prisma `6.19.3`, PostgreSQL (Neon / Docker lokal), Zod, `bcryptjs`, Vitest
+- **Backend (`backend/`)**: Node.js, Express 5, TypeScript, Prisma `6.19.3`, PostgreSQL (Neon / Docker lokal), `bcryptjs`
 - **Frontend (`frontend/`)**: Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS v4, Fetch API
 
 ## Struktur Folder
@@ -81,9 +81,8 @@ npm run dev
 - Frontend: `http://localhost:3000`
 - Backend API: `http://localhost:4000/api/health`
 
-### 6. Perintah Testing & Build
+### 6. Perintah Typecheck & Build
 ```bash
-npm test        # Menjalankan unit test backend (Vitest)
 npm run typecheck
 npm run build
 ```

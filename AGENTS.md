@@ -19,8 +19,7 @@ Build an integrated **frontend + backend** web application that solves a single 
   - **Node.js + Express 5 + TypeScript** (`src/app.ts` separated from `src/server.ts` for future serverless deployment)
   - **PostgreSQL** (Neon-ready via `DATABASE_URL` pooled + `DIRECT_URL` direct, with optional local Docker Compose fallback)
   - **Prisma `6.19.3`** (`prisma/schema.prisma` + `prisma/seed.ts`)
-  - **Validation & Security**: `zod` for request validation, `bcryptjs` (`src/utils/password.ts`) for password hashing
-  - **Testing**: `vitest` (`npm test`)
+  - **Validation & Security**: Manual TypeScript request validation (returning `AppError` 400 errors), `bcryptjs` (`src/utils/password.ts`) for password hashing
 - **Frontend (`frontend/`)**:
   - **Next.js 16 (App Router) + React 19 + TypeScript + Tailwind CSS v4**
   - **API Client**: Native Fetch API via `src/lib/api.ts`, using React components, `props`, `useState`, and `useEffect`
@@ -133,8 +132,8 @@ Transactionality:
 
 | Member | Role | Owned Deliverables & Boundaries | Primary Files / Folders |
 | --- | --- | --- | --- |
-| **Person 1** | **Backend Core + Full-Stack Integration** *(zero UI design/styling)* | Prisma schema/migrations/seed, Order workflow & atomic transaction API (`checkout`, mock `QRIS`/`CASH` pay, Tenant Accept `prisma.$transaction` stock deduction & rollback, reject/refund, transitions, rating) + Vitest tests, shared FE contract + wiring live API/JWT/cart into Frontend 1 & 2's completed pages (including Navbar auth/cart state), later CI/CD & Vercel | `backend/prisma/*`, `backend/src/modules/orders/*`, `frontend/src/types/api.ts`, `frontend/src/lib/api.ts`, `frontend/src/context/*` |
-| **Person 2** | **Backend Engineer (Auth, Catalog & Dashboards)** | Auth API (`register`, `login`, `me`, JWT + role/tenant middleware), `categories` & `tags` lookup/dropdown APIs, `tenants` & `menus` CRUD (search/filter/sort/pagination, `stock`, `isAvailable`, `MenuItemTag`), Admin `users` management API, `/api/dashboard/admin` & `/api/dashboard/tenant` full-dataset aggregates + Vitest tests | `backend/src/middleware/auth.ts`, `backend/src/modules/{auth,categories,tags,tenants,menus,users,dashboard}/*` |
+| **Person 1** | **Backend Core + Full-Stack Integration** *(zero UI design/styling)* | Prisma schema/migrations/seed, Auth API (`register`, `login`, `me`, `bcryptjs`, JWT + role/tenant middleware), Order workflow & atomic transaction API (`checkout`, mock `QRIS`/`CASH` pay, Tenant Accept `prisma.$transaction` stock deduction & rollback, reject/refund, transitions, rating), shared FE contract + wiring live API/JWT/cart into Frontend 1 & 2's completed pages (including Navbar auth/cart state), later CI/CD & Vercel | `backend/prisma/*`, `backend/src/middleware/auth.ts`, `backend/src/modules/{auth,orders}/*`, `backend/src/utils/password.ts`, `frontend/src/types/api.ts`, `frontend/src/lib/api.ts`, `frontend/src/context/*` |
+| **Person 2** | **Backend Engineer (Catalog, Users & Dashboards)** | `categories` & `tags` lookup/dropdown APIs, `tenants` & `menus` CRUD (search/filter/sort/pagination, `stock`, `isAvailable`, `MenuItemTag`), Admin `users` management API, `/api/dashboard/admin` & `/api/dashboard/tenant` full-dataset aggregates | `backend/src/modules/{categories,tags,tenants,menus,users,dashboard}/*` |
 | **Person 3** | **Frontend Engineer (Customer UI)** | Shared `Navbar`, `/login` & `/register`, `/menu` & `/menu/[id]`, `/tenants` & `/tenants/[id]`, `/cart` (qty/notes, fulfillment, mock `QRIS`/`Tunai`), `/orders` & `/orders/[id]` (mock QRIS pay, status tracker, cancel, 1–5 rating) | `frontend/src/components/layout/Navbar.tsx`, `frontend/src/app/{login,register,menu,tenants,cart,orders}/**`, `frontend/src/components/customer/**` |
 | **Person 4** | **Frontend Engineer (Tenant & Admin UI)** | Tenant Panel (`/tenant/*`: Orders queue, My Menu with `stock` + `isAvailable`, Stall Settings `Open`/`Closed`, auto-refreshing Tenant Dashboard) & Admin Panel (`/admin/*`: auto-refreshing Dashboard & Reports, Order Management, Tenant `Active`/`Inactive`, User Management) | `frontend/src/app/{tenant,admin}/**`, `frontend/src/components/dashboard/**` |
 
@@ -179,7 +178,7 @@ Transactionality:
 ### Branching Strategy (GitHub Flow)
 - Use a single long-lived `main` branch (no separate `dev` branch); keep `main` always runnable.
 - Branch per task off `main`: `feat/<topic>`, `fix/<topic>`, `chore/<topic>`, `docs/<topic>`.
-- Merge via Pull Request after passing `npm run typecheck`, `npm test`, and `npm run build`, and pull `main` frequently to avoid migration/lockfile conflicts.
+- Merge via Pull Request after passing `npm run typecheck` and `npm run build`, and pull `main` frequently to avoid migration/lockfile conflicts.
 
 ### Atomic Commits
 - **One logical change per commit**: Each commit covers one self-contained unit of work (e.g., Prisma schema + migration, a single API module + tests, one UI view/component, or documentation); do not bundle unrelated changes together.
