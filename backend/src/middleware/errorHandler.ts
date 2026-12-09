@@ -1,6 +1,5 @@
 import type { ErrorRequestHandler } from 'express';
 import { Prisma } from '@prisma/client';
-import { ZodError } from 'zod';
 
 /**
  * Structured application error for domain rule violations and HTTP errors.
@@ -31,17 +30,6 @@ export const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
         code: err.code,
         message: err.message,
         ...(err.details !== undefined ? { details: err.details } : {}),
-      },
-    });
-    return;
-  }
-
-  if (err instanceof ZodError) {
-    res.status(400).json({
-      error: {
-        code: 'VALIDATION_ERROR',
-        message: 'Data permintaan tidak valid',
-        details: err.flatten().fieldErrors,
       },
     });
     return;

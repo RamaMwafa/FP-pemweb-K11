@@ -151,7 +151,7 @@ export default function HomePage() {
         </h2>
         <ul className="mt-3 grid gap-2 text-sm text-slate-700 sm:grid-cols-2">
           <li>• Frontend: Next.js (App Router), React, Tailwind CSS</li>
-          <li>• Backend: Node.js, Express 5, TypeScript, Zod</li>
+          <li>• Backend: Node.js, Express 5, TypeScript</li>
           <li>• Database: PostgreSQL (Neon-ready) + Prisma 6</li>
           <li>• Keamanan Akun: Password hashing dengan bcryptjs</li>
         </ul>
