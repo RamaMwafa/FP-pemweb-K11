@@ -7,8 +7,8 @@
 
 Build an integrated **frontend + backend** web application that solves a single end-to-end business process. The chosen domain **must** involve an atomic action that mutates multiple records at once (e.g., approving a request while simultaneously deducting stock and writing an audit log).
 
-- **Chosen Domain Direction**: **Campus Canteen Online Ordering (*Pemesanan Kantin Kampus Online*)**
-- **Current Phase**: Tech stack foundation complete; business process draft and database schema are pending finalization by the team.
+- **Chosen Domain**: **Kanpus ITS (*Kantin Pusat ITS*) — Campus Canteen Online Ordering**
+- **Current Phase**: Tech stack foundation, business process, lean 9-table ERD, and 4-person team split finalized; ready for Prisma schema/seed and feature implementation.
 
 ---
 
@@ -96,7 +96,53 @@ Transactionality:
 
 ---
 
-## 4. Testing, Documentation & Submission Checklist
+## 4. Finalized Domain Design — Kanpus ITS
+
+### 4.1 Actors & Roles
+1. **`CUSTOMER` (Pelanggan)** — Students, lecturers, and ITS staff browsing open stalls/menus, managing a client-side cart, checking out, simulating payment, tracking orders, and submitting 1 rating on completed orders.
+2. **`TENANT` (Admin Tenant)** — Stall owner (`Tenant.ownerId`) toggling `isOpen`, managing own `MenuItem`s (`stock`, `isAvailable`, `MenuItemTag`), confirming single-tenant `CASH` payments, accepting/rejecting/advancing own orders, and viewing the Tenant Dashboard.
+3. **`ADMIN` (Admin Kantin)** — Central canteen manager toggling `Tenant.isActive`, managing users, monitoring all orders across stalls, and viewing the Admin Dashboard & Reports.
+
+### 4.2 Key Architectural Decisions
+- **Multi-tenant cart → atomic split**: Client-side cart (`localStorage` + React state) allows ordering across multiple tenants. At Checkout, the backend validates live prices, stock, and stall status, then splits the cart into **1 `Order` per `Tenant`** linked by a shared `checkoutGroupId` UUID.
+- **Stall availability gate**: Both `Tenant.isActive` (Admin) **and** `Tenant.isOpen` (Tenant) must be `true` to order. When false (or `MenuItem.isAvailable === false` / `stock <= 0`), the UI renders cards greyed out/disabled.
+- **Mock payment & per-order refund**:
+  - **100% simulated `QRIS`** (no real payment gateway): creates order(s) with `paymentStatus = UNPAID`, `paymentExpiresAt = now + 15 min`, a mock QRIS card, and a `"Simulasi Bayar QRIS"` button with an idempotency guard. Batch QRIS pay updates all `WAITING_FOR_PAYMENT` orders sharing `checkoutGroupId` inside a single transaction.
+  - **`CASH`** is restricted to single-tenant `SELF_PICKUP` orders and confirmed by the Tenant.
+  - Payment and refund fields (`checkoutGroupId`, `paymentMethod`, `paymentStatus`, `paymentExpiresAt`, `paidAt`) live directly on `Order` (no separate `Payment` table).
+- **Lean rating, delivery & image fields**: `rating` (`1..5`) and `reviewComment` live directly on `Order` (editable once when `COMPLETED`, no separate `Review` table); `deliveryLocation` is a text field on `Order` (required when `fulfillmentMethod === DELIVERY`); external `imageUrl` strings are used on `Tenant` and `MenuItem` (no file-upload server).
+- **Authentication**: JWT Bearer tokens (`register`, `login`, `me` using `bcryptjs` in `backend/src/utils/password.ts`) with role and tenant-ownership middleware, plus seeded demo accounts for all 3 roles.
+
+### 4.3 Order Status State Machine (7 Statuses, 3 Branches)
+- `WAITING_FOR_PAYMENT` → `PENDING` *(mock QRIS pay or Tenant Cash confirm)* **OR** `CANCELLED` *(Customer cancels or `paymentExpiresAt` passed)*
+- `PENDING` → `PREPARING` *(Tenant accepts via atomic `prisma.$transaction`: verifies `stock >= quantity`, deducts `MenuItem.stock` for every `OrderItem`, updates status, writes `OrderLog`; rolls back all changes on shortage → `422 INSUFFICIENT_STOCK`)* **OR** `CANCELLED` *(Tenant rejects due to stock shortage → `paymentStatus = REFUNDED` + `OrderLog`)*
+- `PREPARING` → `READY_FOR_PICKUP` *(`SELF_PICKUP` only)* **OR** `ON_DELIVERY` *(`DELIVERY` only)*
+- `READY_FOR_PICKUP` / `ON_DELIVERY` → `COMPLETED` *(Customer may submit 1 rating)*
+
+### 4.4 Enforced Backend Business Rules
+1. **Restricted status transitions**: Reject invalid state jumps and wrong fulfillment branches (`409 INVALID_STATUS_TRANSITION`).
+2. **Stored-data constraint checks**: Verify stall `isActive && isOpen`, menu `isAvailable`, and numeric `stock >= quantity` at checkout and atomically inside the Tenant Accept transaction with full rollback (`422 INSUFFICIENT_STOCK`).
+3. **Duplicate/conflicting action prevention**: Idempotent payment confirmation, guarded accept/reject/cancel transitions, and 1 rating per `COMPLETED` order (`409`).
+
+### 4.5 Lean 9-Table Database Schema
+- **Core (6)**: `User`, `Tenant`, `MenuItem` (numeric `stock: Int` + `isAvailable: Boolean`), `Order` (parent), `OrderItem` (detail with `menuItemName` and `unitPrice` snapshots), `OrderLog` (audit log written inside `prisma.$transaction`)
+- **Categorization & M:N (3)**: `Category` (1:N primary category on `MenuItem` for non-double-counted dashboard totals and backend dropdowns), `Tag`, `MenuItemTag` (explicit M:N junction table)
+- **Enums (5)**: `Role` (`CUSTOMER`, `TENANT`, `ADMIN`), `OrderStatus` (`WAITING_FOR_PAYMENT`, `PENDING`, `PREPARING`, `READY_FOR_PICKUP`, `ON_DELIVERY`, `COMPLETED`, `CANCELLED`), `FulfillmentMethod` (`SELF_PICKUP`, `DELIVERY`), `PaymentMethod` (`QRIS`, `CASH`), `PaymentStatus` (`UNPAID`, `PAID`, `REFUNDED`)
+
+### 4.6 Rebalanced 4-Person Team Split & File Ownership
+
+| Member | Role | Owned Deliverables & Boundaries | Primary Files / Folders |
+| --- | --- | --- | --- |
+| **Person 1** | **Backend Core + Full-Stack Integration** *(zero UI design/styling)* | Prisma schema/migrations/seed, Order workflow & atomic transaction API (`checkout`, mock `QRIS`/`CASH` pay, Tenant Accept `prisma.$transaction` stock deduction & rollback, reject/refund, transitions, rating) + Vitest tests, shared FE contract + wiring live API/JWT/cart into Frontend 1 & 2's completed pages (including Navbar auth/cart state), later CI/CD & Vercel | `backend/prisma/*`, `backend/src/modules/orders/*`, `frontend/src/types/api.ts`, `frontend/src/lib/api.ts`, `frontend/src/context/*` |
+| **Person 2** | **Backend Engineer (Auth, Catalog & Dashboards)** | Auth API (`register`, `login`, `me`, JWT + role/tenant middleware), `categories` & `tags` lookup/dropdown APIs, `tenants` & `menus` CRUD (search/filter/sort/pagination, `stock`, `isAvailable`, `MenuItemTag`), Admin `users` management API, `/api/dashboard/admin` & `/api/dashboard/tenant` full-dataset aggregates + Vitest tests | `backend/src/middleware/auth.ts`, `backend/src/modules/{auth,categories,tags,tenants,menus,users,dashboard}/*` |
+| **Person 3** | **Frontend Engineer (Customer UI)** | Shared `Navbar`, `/login` & `/register`, `/menu` & `/menu/[id]`, `/tenants` & `/tenants/[id]`, `/cart` (qty/notes, fulfillment, mock `QRIS`/`Tunai`), `/orders` & `/orders/[id]` (mock QRIS pay, status tracker, cancel, 1–5 rating) | `frontend/src/components/layout/Navbar.tsx`, `frontend/src/app/{login,register,menu,tenants,cart,orders}/**`, `frontend/src/components/customer/**` |
+| **Person 4** | **Frontend Engineer (Tenant & Admin UI)** | Tenant Panel (`/tenant/*`: Orders queue, My Menu with `stock` + `isAvailable`, Stall Settings `Open`/`Closed`, auto-refreshing Tenant Dashboard) & Admin Panel (`/admin/*`: auto-refreshing Dashboard & Reports, Order Management, Tenant `Active`/`Inactive`, User Management) | `frontend/src/app/{tenant,admin}/**`, `frontend/src/components/dashboard/**` |
+
+- **Frontend Handoff Rule**: Frontend 1 & 2 build UI against the shared TypeScript interfaces in `frontend/src/types/api.ts`, isolate dummy data in a separate `mocks/` folder, and render `LoadingState`, `EmptyState`, and `ErrorBanner` from `frontend/src/components/ui/StateViews.tsx` so Person 1 can drop in live API calls cleanly.
+
+---
+
+## 5. Testing, Documentation & Submission Checklist
 
 ### Repository & `README.md`
 - [ ] Repository link(s) for frontend, backend, and any additional services
@@ -114,7 +160,7 @@ Transactionality:
 
 ---
 
-## 5. Grading Rubric (100 Points)
+## 6. Grading Rubric (100 Points)
 
 *(75 group points + 25 individual points)*
 
@@ -128,7 +174,7 @@ Transactionality:
 
 ---
 
-## 6. Git Workflow & Atomic Commits
+## 7. Git Workflow & Atomic Commits
 
 ### Branching Strategy (GitHub Flow)
 - Use a single long-lived `main` branch (no separate `dev` branch); keep `main` always runnable.
@@ -143,7 +189,7 @@ Transactionality:
 
 ---
 
-## 7. Agent Working Guidelines
+## 8. Agent Working Guidelines
 
 - **Keep requirements strict**: Do not skip backend validation, transactions, or pagination/filter/sort query support.
 - **No silent failures**: Surface backend validation and transaction errors cleanly to the React UI.
