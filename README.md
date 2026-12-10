@@ -108,7 +108,7 @@ npm run build
 | Izzat Ilham Wahyudi | 5027251062 | Fullstack |
 | Anggota 2 | - | *TBD* |
 | Anggota 3 | - | *TBD* |
-| Anggota 4 | - | *TBD* |
+| Alif Ramzy Pasha Firdaus | 5027251121 | Frontend |
 
 ### Tangkapan Layar Aplikasi
 - *TBD*
