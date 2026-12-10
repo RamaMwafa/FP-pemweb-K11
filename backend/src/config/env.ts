@@ -1,4 +1,9 @@
-import 'dotenv/config';
+import path from 'path';
+import dotenv from 'dotenv';
+
+// Load backend/.env reliably regardless of cwd, then fallback to cwd/.env
+dotenv.config({ path: path.resolve(__dirname, '../../.env') });
+dotenv.config();
 
 function parsePort(value: string | undefined, fallback: number): number {
   const parsed = Number.parseInt(value ?? '', 10);
