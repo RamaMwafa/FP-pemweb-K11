@@ -10,12 +10,194 @@ datasource db {
 }
 
 // =============================================================================
-// Campus Canteen Online Ordering (Pemesanan Kantin Kampus)
+// Enums — Kanpus ITS (Kantin Pusat ITS Online Ordering)
 // =============================================================================
-// Domain models are intentionally left blank until the business process draft
-// is finalized. When adding the schema, ensure it covers at least:
-// - >= 4 relational tables (plus an audit/activity log table for transactions)
-// - A parent-detail relationship (e.g., Order <-> OrderItem)
-// - At least one explicit many-to-many junction table
-// - A workflow enum with >= 4 statuses and >= 1 decision branch
+
+enum Role {
+  CUSTOMER
+  TENANT
+  ADMIN
+}
+
+enum OrderStatus {
+  WAITING_FOR_PAYMENT
+  PENDING
+  PREPARING
+  READY_FOR_PICKUP
+  ON_DELIVERY
+  COMPLETED
+  CANCELLED
+}
+
+enum FulfillmentMethod {
+  SELF_PICKUP
+  DELIVERY
+}
+
+enum PaymentMethod {
+  QRIS
+  CASH
+}
+
+enum PaymentStatus {
+  UNPAID
+  PAID
+  REFUNDED
+}
+
 // =============================================================================
+// Core Models (6) + Categorization & M:N Junction (3) = 9 Tables
+// =============================================================================
+
+model User {
+  id           String   @id @default(cuid())
+  name         String
+  email        String   @unique
+  passwordHash String
+  role         Role     @default(CUSTOMER)
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  tenant    Tenant?
+  orders    Order[]
+  orderLogs OrderLog[]
+}
+
+model Tenant {
+  id          String   @id @default(cuid())
+  ownerId     String   @unique
+  name        String
+  boothCode   String   @unique
+  description String?
+  imageUrl    String?
+  isActive    Boolean  @default(true)
+  isOpen      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  owner     User       @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  menuItems MenuItem[]
+  orders    Order[]
+
+  @@index([isActive, isOpen])
+}
+
+model Category {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  slug      String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  menuItems MenuItem[]
+}
+
+model Tag {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  slug      String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  menuItems MenuItemTag[]
+}
+
+model MenuItem {
+  id          String   @id @default(cuid())
+  tenantId    String
+  categoryId  String
+  name        String
+  description String?
+  price       Int
+  stock       Int      @default(0)
+  isAvailable Boolean  @default(true)
+  imageUrl    String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  tenant     Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  category   Category      @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  tags       MenuItemTag[]
+  orderItems OrderItem[]
+
+  @@index([tenantId])
+  @@index([categoryId])
+  @@index([tenantId, isAvailable])
+}
+
+model MenuItemTag {
+  menuItemId String
+  tagId      String
+
+  menuItem MenuItem @relation(fields: [menuItemId], references: [id], onDelete: Cascade)
+  tag      Tag      @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([menuItemId, tagId])
+  @@index([tagId])
+}
+
+model Order {
+  id                String            @id @default(cuid())
+  orderCode         String            @unique
+  checkoutGroupId   String?
+  customerId        String
+  tenantId          String
+  status            OrderStatus       @default(WAITING_FOR_PAYMENT)
+  fulfillmentMethod FulfillmentMethod
+  deliveryLocation  String?
+  paymentMethod     PaymentMethod
+  paymentStatus     PaymentStatus     @default(UNPAID)
+  paymentExpiresAt  DateTime?
+  paidAt            DateTime?
+  totalAmount       Int
+  notes             String?
+  cancelReason      String?
+  rating            Int?
+  reviewComment     String?
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+
+  customer User        @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  tenant   Tenant      @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  items    OrderItem[]
+  logs     OrderLog[]
+
+  @@index([status])
+  @@index([tenantId, status])
+  @@index([customerId, createdAt])
+  @@index([checkoutGroupId])
+  @@index([createdAt])
+}
+
+model OrderItem {
+  id           String  @id @default(cuid())
+  orderId      String
+  menuItemId   String
+  menuItemName String
+  unitPrice    Int
+  quantity     Int
+  notes        String?
+
+  order    Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  menuItem MenuItem @relation(fields: [menuItemId], references: [id], onDelete: Restrict)
+
+  @@index([orderId])
+  @@index([menuItemId])
+}
+
+model OrderLog {
+  id         String       @id @default(cuid())
+  orderId    String
+  actorId    String?
+  fromStatus OrderStatus?
+  toStatus   OrderStatus
+  action     String
+  note       String?
+  createdAt  DateTime     @default(now())
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  actor User? @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([orderId, createdAt])
+}
