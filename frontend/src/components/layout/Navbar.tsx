@@ -29,7 +29,7 @@ export function Navbar({ cartCount = 0 }: NavbarProps) {
 
             <Link href="/" className="flex items-center">
                 <img
-                    src="/images/1.png"
+                    src="/images/2.png"
                     alt="logo kanpus ITS"
                     className="h-9 w-auto object-contain"
                 />
