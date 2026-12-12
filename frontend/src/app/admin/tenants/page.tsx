@@ -1,199 +1,167 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
-import {
-  AutoRefreshHeader,
-  formatDateTimeID,
-  formatRupiah,
-  MetricCard,
-  OrderStatusBadge,
-} from '@/components/dashboard/DashboardComponents';
-import { MOCK_TENANT_DASHBOARD } from '@/components/dashboard/mocks/dashboardMocks';
-import { EmptyState, ErrorBanner, LoadingState } from '@/components/ui/StateViews';
-import type { TenantDashboardSummary } from '@/types/api';
+import { useMemo, useState } from 'react';
+import { MOCK_TENANTS } from '@/components/dashboard/mocks/dashboardMocks';
+import { EmptyState } from '@/components/ui/StateViews';
+import type { TenantDto } from '@/types/api';
 
-export default function TenantDashboardPage() {
-  const [summary, setSummary] = useState<TenantDashboardSummary | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
-  const [isRefreshing, setIsRefreshing] = useState(false);
-  const [isAutoRefresh, setIsAutoRefresh] = useState(true);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+export default function AdminTenantsPage() {
+  const [tenants, setTenants] = useState<TenantDto[]>(MOCK_TENANTS);
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'ALL' | 'ACTIVE' | 'INACTIVE'>('ALL');
+  const [feedbackMessage, setFeedbackMessage] = useState<string | null>(null);
 
-  const loadDashboard = useCallback(async (silent = false) => {
-    if (silent) {
-      setIsRefreshing(true);
-    } else {
-      setIsLoading(true);
-    }
-    setErrorMessage(null);
+  const filteredTenants = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return tenants.filter((t) => {
+      const matchSearch =
+        !q ||
+        t.name.toLowerCase().includes(q) ||
+        t.boothCode.toLowerCase().includes(q);
+      const matchStatus =
+        statusFilter === 'ALL' ||
+        (statusFilter === 'ACTIVE' && t.isActive) ||
+        (statusFilter === 'INACTIVE' && !t.isActive);
+      return matchSearch && matchStatus;
+    });
+  }, [tenants, search, statusFilter]);
 
-    try {
-      // Simulasi fetch API GET /api/dashboard/tenant (siap diganti apiFetch oleh Person 1)
-      await new Promise((resolve) => setTimeout(resolve, 250));
-      setSummary({
-        ...MOCK_TENANT_DASHBOARD,
-        generatedAt: new Date().toISOString(),
-      });
-    } catch {
-      setErrorMessage('Gagal memuat ringkasan dashboard tenant.');
-    } finally {
-      setIsLoading(false);
-      setIsRefreshing(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    void loadDashboard(false);
-  }, [loadDashboard]);
-
-  useEffect(() => {
-    if (!isAutoRefresh) return;
-    const intervalId = setInterval(() => {
-      void loadDashboard(true);
-    }, 10000);
-    return () => clearInterval(intervalId);
-  }, [isAutoRefresh, loadDashboard]);
-
-  if (isLoading) {
-    return <LoadingState label="Memuat dashboard stand kantin..." />;
-  }
-
-  if (errorMessage) {
-    return <ErrorBanner message={errorMessage} onRetry={() => void loadDashboard(false)} />;
-  }
-
-  if (!summary) {
-    return (
-      <EmptyState
-        title="Data Dashboard Belum Tersedia"
-        description="Belum ada transaksi tercatat untuk stand ini."
-      />
+  const handleToggleActive = (tenant: TenantDto) => {
+    const nextActive = !tenant.isActive;
+    setTenants((prev) =>
+      prev.map((t) =>
+        t.id === tenant.id
+          ? {
+              ...t,
+              isActive: nextActive,
+              isOpen: nextActive ? t.isOpen : false,
+              updatedAt: new Date().toISOString(),
+            }
+          : t
+      )
     );
-  }
+    setFeedbackMessage(
+      nextActive
+        ? `Stand "${tenant.name}" (${tenant.boothCode}) berhasil diaktifkan kembali.`
+        : `Stand "${tenant.name}" (${tenant.boothCode}) dinonaktifkan dan tidak dapat menerima pesanan.`
+    );
+  };
 
   return (
     <div className="space-y-6">
-      <AutoRefreshHeader
-        title={`Dashboard — ${summary.tenant.name}`}
-        description={`Kode Stand ${summary.tenant.boothCode} • Ringkasan seluruh pesanan dan penjualan menu`}
-        lastUpdated={formatDateTimeID(summary.generatedAt)}
-        isAutoRefresh={isAutoRefresh}
-        onToggleAutoRefresh={() => setIsAutoRefresh((prev) => !prev)}
-        onManualRefresh={() => void loadDashboard(true)}
-        isRefreshing={isRefreshing}
-      />
-
-      {/* Kartu Ringkasan Utama */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <MetricCard
-          title="Status Operasional"
-          value={summary.tenant.isOpen && summary.tenant.isActive ? 'BUKA' : 'TUTUP'}
-          subtitle={
-            summary.tenant.isActive
-              ? 'Stand aktif di sistem Kanpus'
-              : 'Dinonaktifkan oleh Admin'
-          }
-          accent={summary.tenant.isOpen && summary.tenant.isActive ? 'green' : 'slate'}
-        />
-        <MetricCard
-          title="Total Pesanan"
-          value={summary.totalOrders}
-          subtitle="Seluruh riwayat pesanan masuk"
-          accent="blue"
-        />
-        <MetricCard
-          title="Pendapatan Selesai"
-          value={formatRupiah(summary.completedRevenue)}
-          subtitle="Dari pesanan berstatus Selesai"
-          accent="yellow"
-        />
-        <MetricCard
-          title="Rating Rata-Rata"
-          value={summary.averageRating !== null ? `${summary.averageRating.toFixed(1)} / 5.0` : '-'}
-          subtitle="Berdasarkan ulasan pelanggan"
-          accent="green"
-        />
+      <div>
+        <h1 className="text-xl font-bold text-kanpus-navy sm:text-2xl">
+          Manajemen Stand Kantin (Tenant)
+        </h1>
+        <p className="mt-1 text-sm text-slate-600">
+          Kelola status aktif stand kantin di Kanpus ITS serta pantau status buka/tutupnya.
+        </p>
       </div>
 
-      {/* Ringkasan per Status & per Kategori */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
-          <h2 className="text-base font-bold text-slate-900">Ringkasan Berdasarkan Status</h2>
-          <p className="mt-0.5 text-xs text-slate-500">
-            Agregasi seluruh pesanan stand di semua halaman
-          </p>
+      {feedbackMessage ? (
+        <div
+          role="status"
+          className="rounded-lg border border-emerald-200 bg-emerald-50 p-3.5 text-sm font-medium text-emerald-800"
+        >
+          {feedbackMessage}
+        </div>
+      ) : null}
 
-          <div className="mt-4 overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead>
-                <tr className="border-b border-slate-200 text-xs uppercase text-slate-500">
-                  <th className="py-2.5 pr-3">Status Pesanan</th>
-                  <th className="py-2.5 px-3 text-right">Jumlah</th>
-                  <th className="py-2.5 pl-3 text-right">Total Nilai</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {summary.byStatus.map((row) => (
-                  <tr key={row.status} className="hover:bg-slate-50">
-                    <td className="py-2.5 pr-3">
-                      <OrderStatusBadge status={row.status} />
-                    </td>
-                    <td className="py-2.5 px-3 text-right font-semibold text-slate-800">
-                      {row.count}
-                    </td>
-                    <td className="py-2.5 pl-3 text-right text-slate-600">
-                      {formatRupiah(row.totalRevenue)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </section>
-
-        <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
-          <h2 className="text-base font-bold text-slate-900">Penjualan Berdasarkan Kategori</h2>
-          <p className="mt-0.5 text-xs text-slate-500">
-            Jumlah porsi terjual dan pendapatan tiap kategori menu
-          </p>
-
-          {summary.byCategory.length === 0 ? (
-            <div className="mt-4">
-              <EmptyState
-                title="Belum Ada Penjualan Kategori"
-                description="Data penjualan per kategori akan muncul setelah pesanan selesai."
-              />
-            </div>
-          ) : (
-            <div className="mt-4 overflow-x-auto">
-              <table className="w-full text-left text-sm">
-                <thead>
-                  <tr className="border-b border-slate-200 text-xs uppercase text-slate-500">
-                    <th className="py-2.5 pr-3">Kategori Menu</th>
-                    <th className="py-2.5 px-3 text-right">Porsi Terjual</th>
-                    <th className="py-2.5 pl-3 text-right">Pendapatan</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {summary.byCategory.map((cat) => (
-                    <tr key={cat.categoryId} className="hover:bg-slate-50">
-                      <td className="py-2.5 pr-3 font-medium text-slate-800">
-                        {cat.categoryName}
-                      </td>
-                      <td className="py-2.5 px-3 text-right font-semibold text-slate-800">
-                        {cat.itemsSold} porsi
-                      </td>
-                      <td className="py-2.5 pl-3 text-right font-medium text-kanpus-navy">
-                        {formatRupiah(cat.totalRevenue)}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </section>
+      {/* Filter & Pencarian */}
+      <div className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-4 sm:flex-row">
+        <input
+          type="search"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Cari nama stand atau kode booth (misal: K-01)..."
+          className="flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-kanpus-blue focus:outline-none"
+        />
+        <select
+          value={statusFilter}
+          onChange={(e) => setStatusFilter(e.target.value as 'ALL' | 'ACTIVE' | 'INACTIVE')}
+          className="rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-kanpus-blue focus:outline-none"
+        >
+          <option value="ALL">Semua Status Akun</option>
+          <option value="ACTIVE">Stand Aktif</option>
+          <option value="INACTIVE">Stand Nonaktif</option>
+        </select>
       </div>
+
+      {/* Daftar Stand */}
+      {filteredTenants.length === 0 ? (
+        <EmptyState
+          title="Stand Tidak Ditemukan"
+          description="Tidak ada data stand yang sesuai dengan kata kunci pencarian."
+        />
+      ) : (
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          {filteredTenants.map((tenant) => (
+            <article
+              key={tenant.id}
+              className={`rounded-xl border p-5 shadow-xs transition ${
+                tenant.isActive
+                  ? 'border-slate-200 bg-white'
+                  : 'border-slate-200 bg-slate-100/90 opacity-85'
+              }`}
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="rounded-md bg-kanpus-navy px-2 py-0.5 font-mono text-xs font-bold text-white">
+                      {tenant.boothCode}
+                    </span>
+                    <span
+                      className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${
+                        tenant.isActive
+                          ? 'bg-emerald-100 text-emerald-800'
+                          : 'bg-red-100 text-red-700'
+                      }`}
+                    >
+                      {tenant.isActive ? 'Aktif' : 'Nonaktif'}
+                    </span>
+                    <span
+                      className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${
+                        tenant.isOpen && tenant.isActive
+                          ? 'bg-sky-100 text-sky-800'
+                          : 'bg-slate-200 text-slate-600'
+                      }`}
+                    >
+                      {tenant.isOpen && tenant.isActive ? 'Sedang Buka' : 'Tutup'}
+                    </span>
+                  </div>
+
+                  <h2 className="mt-2 text-base font-bold text-slate-900">{tenant.name}</h2>
+                  {tenant.description ? (
+                    <p className="mt-1 text-xs text-slate-600">{tenant.description}</p>
+                  ) : null}
+                </div>
+              </div>
+
+              <div className="mt-4 flex items-center justify-between border-t border-slate-200/80 pt-3 text-xs">
+                <span className="text-slate-500">
+                  Rating:{' '}
+                  <strong className="text-slate-800">
+                    {tenant.averageRating !== null ? `${tenant.averageRating.toFixed(1)} ★` : '-'}
+                  </strong>{' '}
+                  ({tenant.reviewCount} ulasan)
+                </span>
+
+                <button
+                  type="button"
+                  onClick={() => handleToggleActive(tenant)}
+                  className={`rounded-lg px-3.5 py-1.5 font-semibold text-white transition ${
+                    tenant.isActive
+                      ? 'bg-red-600 hover:bg-red-700'
+                      : 'bg-emerald-600 hover:bg-emerald-700'
+                  }`}
+                >
+                  {tenant.isActive ? 'Nonaktifkan Stand' : 'Aktifkan Stand'}
+                </button>
+              </div>
+            </article>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
