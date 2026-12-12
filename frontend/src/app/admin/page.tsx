@@ -43,8 +43,34 @@ export default function AdminDashboardPage() {
   }, []);
 
   useEffect(() => {
-    void loadDashboard(false);
-  }, [loadDashboard]);
+    let active = true;
+
+    async function loadInitial() {
+      try {
+        await new Promise((resolve) => setTimeout(resolve, 250));
+        if (!active) return;
+        setSummary({
+          ...MOCK_ADMIN_DASHBOARD,
+          generatedAt: new Date().toISOString(),
+        });
+        setErrorMessage(null);
+      } catch {
+        if (active) {
+          setErrorMessage('Gagal memuat data dashboard dan laporan admin.');
+        }
+      } finally {
+        if (active) {
+          setIsLoading(false);
+        }
+      }
+    }
+
+    void loadInitial();
+
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (!isAutoRefresh) return;
