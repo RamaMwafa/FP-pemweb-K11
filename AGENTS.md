@@ -27,7 +27,7 @@ Build an integrated **frontend + backend** web application that solves a single 
 - **Language Convention**:
   - **UI labels, status names, and user-facing error messages**: Indonesian
   - **Code, file names, schema fields, and API identifiers**: English
-- **Deferred Scope**: GitHub Actions CI/CD and Vercel deployment will be configured after the core tech stack and domain features stabilize.
+- **CI/CD & Deployment**: GitHub Actions **CI** (`.github/workflows/ci.yml`) runs on `main` pushes and PRs (Prisma validate/generate, typecheck, build, frontend lint); **CD / Vercel deployment** remains deferred until full-stack integration stabilizes.
 
 ---
 
