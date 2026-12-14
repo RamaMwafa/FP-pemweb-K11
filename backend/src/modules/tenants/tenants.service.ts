@@ -125,6 +125,9 @@ export async function createTenantByAdmin(input: { ownerId?: unknown; name?: unk
   if (!owner.isActive) {
     throw new AppError(400, "Akun pemilik stan sedang dinonaktifkan", "USER_INACTIVE");
   }
+  if (owner.role === Role.ADMIN) {
+    throw new AppError(400, "Akun admin tidak dapat ditetapkan sebagai pemilik stan", "INVALID_OWNER_ROLE");
+  }
   if (existingOwnerTenant) {
     throw new AppError(409, "Pengguna ini sudah memiliki stan terdaftar", "OWNER_ALREADY_ASSIGNED");
   }
@@ -180,34 +183,41 @@ export async function updateTenant(tenantId: string, input: Record<string, unkno
     data.imageUrl = input.imageUrl === null ? null : typeof input.imageUrl === "string" ? input.imageUrl.trim() || null : existing.imageUrl;
   }
 
+  let nextIsActive = existing.isActive;
+
+  if (allowAdminFields && input.isActive !== undefined) {
+    if (typeof input.isActive !== "boolean") {
+      throw new AppError(400, "Status aktif stan harus berupa boolean", "VALIDATION_ERROR");
+    }
+    nextIsActive = input.isActive;
+    data.isActive = input.isActive;
+    if (input.isActive === false) {
+      data.isOpen = false;
+    }
+  }
+
   if (input.isOpen !== undefined) {
     if (typeof input.isOpen !== "boolean") {
       throw new AppError(400, "Status buka stan harus berupa boolean", "VALIDATION_ERROR");
     }
+    if (input.isOpen === true && !nextIsActive) {
+      throw new AppError(409, "Stan sedang dinonaktifkan oleh admin dan tidak dapat dibuka", "TENANT_INACTIVE");
+    }
     data.isOpen = input.isOpen;
   }
 
-  if (allowAdminFields) {
-    if (input.boothCode !== undefined) {
-      const boothCode = typeof input.boothCode === "string" ? input.boothCode.trim().toUpperCase() : "";
-      if (!boothCode) {
-        throw new AppError(400, "Kode booth tidak boleh kosong", "VALIDATION_ERROR");
-      }
-      if (boothCode !== existing.boothCode) {
-        const dup = await prisma.tenant.findUnique({ where: { boothCode } });
-        if (dup) {
-          throw new AppError(409, `Kode booth ${boothCode} sudah digunakan`, "DUPLICATE_BOOTH_CODE");
-        }
-      }
-      data.boothCode = boothCode;
+  if (allowAdminFields && input.boothCode !== undefined) {
+    const boothCode = typeof input.boothCode === "string" ? input.boothCode.trim().toUpperCase() : "";
+    if (!boothCode) {
+      throw new AppError(400, "Kode booth tidak boleh kosong", "VALIDATION_ERROR");
     }
-
-    if (input.isActive !== undefined) {
-      if (typeof input.isActive !== "boolean") {
-        throw new AppError(400, "Status aktif stan harus berupa boolean", "VALIDATION_ERROR");
+    if (boothCode !== existing.boothCode) {
+      const dup = await prisma.tenant.findUnique({ where: { boothCode } });
+      if (dup) {
+        throw new AppError(409, `Kode booth ${boothCode} sudah digunakan`, "DUPLICATE_BOOTH_CODE");
       }
-      data.isActive = input.isActive;
     }
+    data.boothCode = boothCode;
   }
 
   const updated = await prisma.tenant.update({

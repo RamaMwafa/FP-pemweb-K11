@@ -52,6 +52,19 @@ function normalizeTagIds(raw: unknown): string[] {
   return Array.from(new Set(cleaned.map((id) => id.trim())));
 }
 
+function parseNonNegativeInt(raw: unknown): number | null {
+  if (typeof raw === "number") {
+    return Number.isInteger(raw) && raw >= 0 ? raw : null;
+  }
+  if (typeof raw === "string") {
+    const trimmed = raw.trim();
+    if (!/^\d+$/.test(trimmed)) return null;
+    const parsed = Number(trimmed);
+    return Number.isSafeInteger(parsed) ? parsed : null;
+  }
+  return null;
+}
+
 async function assertTagsExist(tagIds: string[]) {
   if (tagIds.length === 0) return;
   const found = await prisma.tag.findMany({
@@ -128,20 +141,24 @@ export async function createMenuItem(tenantId: string, input: Record<string, unk
   const name = typeof input.name === "string" ? input.name.trim() : "";
   const description = typeof input.description === "string" ? input.description.trim() || null : null;
   const imageUrl = typeof input.imageUrl === "string" ? input.imageUrl.trim() || null : null;
-  const price = Number(input.price);
-  const stock = Number(input.stock);
-  const isAvailable = input.isAvailable === undefined ? true : Boolean(input.isAvailable);
-  const tagIds = normalizeTagIds(input.tagIds);
+  const price = parseNonNegativeInt(input.price);
+  const stock = parseNonNegativeInt(input.stock);
 
   if (!categoryId || !name) {
     throw new AppError(400, "Nama menu dan kategori wajib diisi", "VALIDATION_ERROR");
   }
-  if (!Number.isInteger(price) || price < 0) {
+  if (price === null) {
     throw new AppError(400, "Harga menu harus berupa angka bulat minimal 0", "VALIDATION_ERROR");
   }
-  if (!Number.isInteger(stock) || stock < 0) {
+  if (stock === null) {
     throw new AppError(400, "Stok menu harus berupa angka bulat minimal 0", "VALIDATION_ERROR");
   }
+  if (input.isAvailable !== undefined && typeof input.isAvailable !== "boolean") {
+    throw new AppError(400, "Status ketersediaan menu harus berupa boolean", "VALIDATION_ERROR");
+  }
+
+  const isAvailable = input.isAvailable === undefined ? true : input.isAvailable;
+  const tagIds = normalizeTagIds(input.tagIds);
 
   const category = await prisma.category.findUnique({ where: { id: categoryId } });
   if (!category) {
@@ -211,16 +228,16 @@ export async function updateMenuItem(menuId: string, tenantId: string, input: Re
   }
 
   if (input.price !== undefined) {
-    const price = Number(input.price);
-    if (!Number.isInteger(price) || price < 0) {
+    const price = parseNonNegativeInt(input.price);
+    if (price === null) {
       throw new AppError(400, "Harga menu harus berupa angka bulat minimal 0", "VALIDATION_ERROR");
     }
     data.price = price;
   }
 
   if (input.stock !== undefined) {
-    const stock = Number(input.stock);
-    if (!Number.isInteger(stock) || stock < 0) {
+    const stock = parseNonNegativeInt(input.stock);
+    if (stock === null) {
       throw new AppError(400, "Stok menu harus berupa angka bulat minimal 0", "VALIDATION_ERROR");
     }
     data.stock = stock;
