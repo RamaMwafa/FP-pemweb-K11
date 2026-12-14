@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useState } from 'react';
+import { Suspense, useState } from 'react';
 import { MobileDrawer } from './MobileDrawer';
 
 interface NavbarProps {
@@ -65,7 +65,9 @@ export function Navbar({ cartCount = 0 }: NavbarProps) {
         </div>
       </header>
 
+    <Suspense fallback={null}>
       <MobileDrawer isOpen={drawerOpen} onClose={() => setDrawerOpen(false)} />
+    </Suspense>
     </>
   );
 }
