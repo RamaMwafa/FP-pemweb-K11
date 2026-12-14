@@ -8,7 +8,7 @@ import {
   MetricCard,
   OrderStatusBadge,
 } from '@/components/dashboard/DashboardComponents';
-import { MOCK_TENANT_DASHBOARD } from '@/components/dashboard/mocks/dashboardMocks';
+import { ApiError, dashboardApi } from '@/lib/api';
 import { EmptyState, ErrorBanner, LoadingState } from '@/components/ui/StateViews';
 import type { TenantDashboardSummary } from '@/types/api';
 
@@ -28,14 +28,14 @@ export default function TenantDashboardPage() {
     setErrorMessage(null);
 
     try {
-      // Simulasi fetch API GET /api/dashboard/tenant (siap diganti apiFetch oleh Person 1)
-      await new Promise((resolve) => setTimeout(resolve, 250));
-      setSummary({
-        ...MOCK_TENANT_DASHBOARD,
-        generatedAt: new Date().toISOString(),
-      });
-    } catch {
-      setErrorMessage('Gagal memuat ringkasan dashboard tenant.');
+      const data = await dashboardApi.tenant();
+      setSummary(data);
+    } catch (err) {
+      setErrorMessage(
+        err instanceof ApiError
+          ? err.message
+          : 'Gagal memuat ringkasan dashboard tenant.'
+      );
     } finally {
       setIsLoading(false);
       setIsRefreshing(false);
@@ -47,16 +47,17 @@ export default function TenantDashboardPage() {
 
     async function loadInitial() {
       try {
-        await new Promise((resolve) => setTimeout(resolve, 250));
+        const data = await dashboardApi.tenant();
         if (!active) return;
-        setSummary({
-          ...MOCK_TENANT_DASHBOARD,
-          generatedAt: new Date().toISOString(),
-        });
+        setSummary(data);
         setErrorMessage(null);
-      } catch {
+      } catch (err) {
         if (active) {
-          setErrorMessage('Gagal memuat ringkasan dashboard tenant.');
+          setErrorMessage(
+            err instanceof ApiError
+              ? err.message
+              : 'Gagal memuat ringkasan dashboard tenant.'
+          );
         }
       } finally {
         if (active) {
