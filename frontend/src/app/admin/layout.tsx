@@ -4,6 +4,8 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import type { ReactNode } from 'react';
 import { Navbar } from '@/components/layout/Navbar';
+import { ErrorBanner, LoadingState } from '@/components/ui/StateViews';
+import { useAuth } from '@/context/AuthContext';
 
 const ADMIN_NAV_ITEMS = [
   { href: '/admin', label: 'Dashboard & Laporan' },
@@ -14,6 +16,48 @@ const ADMIN_NAV_ITEMS = [
 
 export default function AdminLayout({ children }: { children: ReactNode }) {
   const pathname = usePathname();
+  const { user, isAuthenticated, loading } = useAuth();
+
+  let content: ReactNode;
+  if (loading) {
+    content = <LoadingState label="Memeriksa sesi akun..." />;
+  } else if (!isAuthenticated || !user) {
+    content = (
+      <div className="space-y-4">
+        <ErrorBanner message="Silakan login dengan akun Admin Kantin untuk mengakses Panel Admin." />
+        <Link
+          href="/login"
+          className="inline-flex rounded-lg bg-kanpus-navy px-4 py-2 text-sm font-semibold text-white hover:opacity-90"
+        >
+          Ke Halaman Login →
+        </Link>
+      </div>
+    );
+  } else if (user.role !== 'ADMIN') {
+    content = (
+      <div className="space-y-4">
+        <ErrorBanner message="Akses ditolak. Halaman ini khusus untuk Admin Kantin (ADMIN)." />
+        <div className="flex flex-wrap gap-2">
+          <Link
+            href="/"
+            className="inline-flex rounded-lg bg-kanpus-navy px-4 py-2 text-sm font-semibold text-white hover:opacity-90"
+          >
+            ← Kembali ke Beranda
+          </Link>
+          {user.role === 'TENANT' && (
+            <Link
+              href="/tenant"
+              className="inline-flex rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100"
+            >
+              Ke Panel Tenant →
+            </Link>
+          )}
+        </div>
+      </div>
+    );
+  } else {
+    content = children;
+  }
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900">
@@ -48,16 +92,16 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
               );
             })}
             <Link
-              href="/tenant"
+              href="/"
               className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-500 hover:bg-slate-100 hover:text-slate-800"
             >
-              Ke Panel Tenant →
+              ← Ke Beranda
             </Link>
           </nav>
         </div>
       </div>
 
-      <main className="mx-auto max-w-6xl px-4 py-6">{children}</main>
+      <main className="mx-auto max-w-6xl px-4 py-6">{content}</main>
     </div>
   );
 }

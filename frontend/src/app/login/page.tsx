@@ -1,54 +1,67 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import AuthCard from '@/components/customer/AuthCard';
 import { ErrorBanner } from '@/components/ui/StateViews';
+import { useAuth } from '@/context/AuthContext';
+import { ApiError, getHomePathForRole } from '@/lib/api';
 
 export default function LoginPage() {
-    const [identifier, setIdentifier] = useState('');
-    const [password, setPassword] = useState('');
-    const [error, setError] = useState<string | null>(null);
-    const [successMsg, setSuccessMsg] = useState<string | null>(null);
-    const [isSubmitting, setIsSubmitting] = useState(false);
+  const router = useRouter();
+  const { login, user, isAuthenticated, loading } = useAuth();
 
-    async function handleSubmit(e: FormEvent<HTMLFormElement>) {
-        e.preventDefault();
-        setError(null);
-        setSuccessMsg(null);
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
-        if(!identifier.trim() || !password) {
-            setError('Username/email dan password wajib diisi.');
-            return;
-        }
+  useEffect(() => {
+    if (!loading && isAuthenticated && user) {
+      router.replace(getHomePathForRole(user.role));
+    }
+  }, [loading, isAuthenticated, user, router]);
 
-        setIsSubmitting(true);
-        try {
-            console.log('Login payload:', { identifier: identifier.trim(), password});
-            setSuccessMsg('Validasi berhasil (mode UI sementara).');
-        } catch {
-            setError('Gagal masuk. Silakan coba lagi.');
-        } finally {
-            setIsSubmitting(false);
-        }
+  async function handleSubmit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setError(null);
+
+    if (!email.trim() || !password) {
+      setError('Email dan password wajib diisi.');
+      return;
     }
 
-    return (
+    setIsSubmitting(true);
+    try {
+      const loggedInUser = await login({
+        email: email.trim(),
+        password,
+      });
+      router.push(getHomePathForRole(loggedInUser.role));
+    } catch (err) {
+      setError(
+        err instanceof ApiError
+          ? err.message
+          : 'Gagal masuk. Silakan coba lagi.'
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
+  }
+
+  return (
     <AuthCard>
       <form onSubmit={handleSubmit} className="space-y-4">
         {error && <ErrorBanner message={error} />}
-        {successMsg && (
-          <div className="rounded-lg bg-green-50 border border-green-200 px-3 py-2 text-xs text-green-700">
-            {successMsg}
-          </div>
-        )}
 
         <input
-          type="text"
-          aria-label="Username atau Email"
-          value={identifier}
-          onChange={(e) => setIdentifier(e.target.value)}
-          placeholder="Username atau Email"
+          type="email"
+          aria-label="Email"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          placeholder="Email"
+          autoComplete="email"
           className="w-full rounded-md bg-[#E5E5E5] px-4 py-2.5 text-sm text-gray-900 placeholder:text-gray-500 focus:outline-none focus:ring-2 focus:ring-kanpus-blue"
         />
 
@@ -58,6 +71,7 @@ export default function LoginPage() {
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           placeholder="Password"
+          autoComplete="current-password"
           className="w-full rounded-md bg-[#E5E5E5] px-4 py-2.5 text-sm text-gray-900 placeholder:text-gray-500 focus:outline-none focus:ring-2 focus:ring-kanpus-blue"
         />
 
