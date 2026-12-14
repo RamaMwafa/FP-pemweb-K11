@@ -24,7 +24,7 @@ const formatRupiah = (amount: number) => new Intl.NumberFormat('id-ID', {
 }).format(amount);
 
 export default function CheckoutPage() {
-  const { items, totalItems, subtotal, clearCart } = useCart();
+  const { items, totalItems, totalAmount, clearCart } = useCart();
 
   const [customerName, setCustomerName] = useState('');
   const [phone, setPhone] = useState('');
@@ -52,7 +52,7 @@ export default function CheckoutPage() {
       orderType,
       paymentMethod,
       totalItems,
-      totalAmount: subtotal,
+      totalAmount,
     });
 
     clearCart();
@@ -311,22 +311,22 @@ export default function CheckoutPage() {
           <ul className="divide-y divide-slate-100 text-sm">
             {items.map((item) => (
               <li
-                key={`${item.menuId}-${item.note ?? ''}`}
+                key={item.menu.id}
                 className="flex justify-between gap-3 py-2.5"
               >
                 <div className="min-w-0">
                   <p className="truncate font-semibold text-kanpus-navy">
-                    {item.quantity}x {item.name}
+                    {item.quantity}x {item.menu.name}
                   </p>
-                  <p className="text-xs text-kanpus-muted">{item.tenantName}</p>
-                  {item.note && (
+                  <p className="text-xs text-kanpus-muted">{item.menu.tenant.name}</p>
+                  {item.notes && (
                     <p className="text-xs italic text-kanpus-muted">
-                      “{item.note}”
+                      “{item.notes}”
                     </p>
                   )}
                 </div>
                 <span className="shrink-0 font-medium text-kanpus-navy">
-                  {formatRupiah(item.price * item.quantity)}
+                  {formatRupiah(item.menu.price * item.quantity)}
                 </span>
               </li>
             ))}
@@ -334,7 +334,7 @@ export default function CheckoutPage() {
 
           <div className="flex justify-between border-t border-slate-100 pt-3 text-base font-bold text-kanpus-navy">
             <span>Total Bayar</span>
-            <span>{formatRupiah(subtotal)}</span>
+            <span>{formatRupiah(totalAmount)}</span>
           </div>
 
           <button
