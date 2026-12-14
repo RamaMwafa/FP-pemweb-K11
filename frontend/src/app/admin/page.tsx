@@ -6,40 +6,75 @@ import {
   formatDateTimeID,
   formatRupiah,
   MetricCard,
+  ORDER_STATUS_LABELS,
   OrderStatusBadge,
 } from '@/components/dashboard/DashboardComponents';
-import { MOCK_ADMIN_DASHBOARD } from '@/components/dashboard/mocks/dashboardMocks';
 import { EmptyState, ErrorBanner, LoadingState } from '@/components/ui/StateViews';
-import type { AdminDashboardSummary } from '@/types/api';
+import { ApiError, dashboardApi, tenantsApi } from '@/lib/api';
+import type { AdminDashboardSummary, OrderStatus, TenantDto } from '@/types/api';
 
 export default function AdminDashboardPage() {
   const [summary, setSummary] = useState<AdminDashboardSummary | null>(null);
+  const [tenants, setTenants] = useState<TenantDto[]>([]);
+  const [statusFilter, setStatusFilter] = useState<OrderStatus | ''>('');
+  const [tenantFilter, setTenantFilter] = useState('');
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isAutoRefresh, setIsAutoRefresh] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  const loadDashboard = useCallback(async (silent = false) => {
-    if (silent) {
-      setIsRefreshing(true);
-    } else {
-      setIsLoading(true);
-    }
-    setErrorMessage(null);
+  const loadDashboard = useCallback(
+    async (silent = false) => {
+      if (silent) {
+        setIsRefreshing(true);
+      } else {
+        setIsLoading(true);
+      }
+      setErrorMessage(null);
 
-    try {
-      // Simulasi fetch API GET /api/dashboard/admin (siap diganti apiFetch oleh Person 1)
-      await new Promise((resolve) => setTimeout(resolve, 250));
-      setSummary({
-        ...MOCK_ADMIN_DASHBOARD,
-        generatedAt: new Date().toISOString(),
-      });
-    } catch {
-      setErrorMessage('Gagal memuat data dashboard dan laporan admin.');
-    } finally {
-      setIsLoading(false);
-      setIsRefreshing(false);
+      try {
+        const data = await dashboardApi.admin({
+          status: statusFilter || undefined,
+          tenantId: tenantFilter || undefined,
+        });
+        setSummary(data);
+      } catch (err) {
+        setErrorMessage(
+          err instanceof ApiError
+            ? err.message
+            : 'Gagal memuat data dashboard dan laporan admin.'
+        );
+      } finally {
+        setIsLoading(false);
+        setIsRefreshing(false);
+      }
+    },
+    [statusFilter, tenantFilter]
+  );
+
+  useEffect(() => {
+    let active = true;
+
+    async function loadTenants() {
+      try {
+        const res = await tenantsApi.list({
+          limit: 50,
+          sortBy: 'boothCode',
+          sortOrder: 'asc',
+        });
+        if (active) {
+          setTenants(res.data);
+        }
+      } catch {
+        // Dropdown stand opsional; biarkan tetap kosong jika gagal
+      }
     }
+
+    void loadTenants();
+
+    return () => {
+      active = false;
+    };
   }, []);
 
   useEffect(() => {
@@ -47,16 +82,20 @@ export default function AdminDashboardPage() {
 
     async function loadInitial() {
       try {
-        await new Promise((resolve) => setTimeout(resolve, 250));
-        if (!active) return;
-        setSummary({
-          ...MOCK_ADMIN_DASHBOARD,
-          generatedAt: new Date().toISOString(),
+        const data = await dashboardApi.admin({
+          status: statusFilter || undefined,
+          tenantId: tenantFilter || undefined,
         });
+        if (!active) return;
+        setSummary(data);
         setErrorMessage(null);
-      } catch {
+      } catch (err) {
         if (active) {
-          setErrorMessage('Gagal memuat data dashboard dan laporan admin.');
+          setErrorMessage(
+            err instanceof ApiError
+              ? err.message
+              : 'Gagal memuat data dashboard dan laporan admin.'
+          );
         }
       } finally {
         if (active) {
@@ -70,7 +109,7 @@ export default function AdminDashboardPage() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [statusFilter, tenantFilter]);
 
   useEffect(() => {
     if (!isAutoRefresh) return;
@@ -108,6 +147,60 @@ export default function AdminDashboardPage() {
         onManualRefresh={() => void loadDashboard(true)}
         isRefreshing={isRefreshing}
       />
+
+      {/* Filter Agregat Dashboard */}
+      <div className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-4 sm:flex-row sm:items-center">
+        <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+          Filter Agregasi:
+        </span>
+        <select
+          aria-label="Filter status dashboard"
+          value={statusFilter}
+          onChange={(e) => {
+            setIsLoading(true);
+            setStatusFilter(e.target.value as OrderStatus | '');
+          }}
+          className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm focus:border-kanpus-blue focus:outline-none"
+        >
+          <option value="">Semua Status</option>
+          {(Object.keys(ORDER_STATUS_LABELS) as OrderStatus[]).map((st) => (
+            <option key={st} value={st}>
+              {ORDER_STATUS_LABELS[st]}
+            </option>
+          ))}
+        </select>
+
+        <select
+          aria-label="Filter stan dashboard"
+          value={tenantFilter}
+          onChange={(e) => {
+            setIsLoading(true);
+            setTenantFilter(e.target.value);
+          }}
+          className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm focus:border-kanpus-blue focus:outline-none"
+        >
+          <option value="">Semua Stand</option>
+          {tenants.map((t) => (
+            <option key={t.id} value={t.id}>
+              {t.boothCode} — {t.name}
+            </option>
+          ))}
+        </select>
+
+        {(statusFilter || tenantFilter) && (
+          <button
+            type="button"
+            onClick={() => {
+              setIsLoading(true);
+              setStatusFilter('');
+              setTenantFilter('');
+            }}
+            className="text-xs font-semibold text-kanpus-blue hover:underline cursor-pointer"
+          >
+            Reset Filter
+          </button>
+        )}
+      </div>
 
       {/* 4 Kartu Metrik Utama */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">

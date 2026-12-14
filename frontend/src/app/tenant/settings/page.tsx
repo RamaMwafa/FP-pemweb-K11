@@ -1,21 +1,63 @@
 'use client';
 
-import { type FormEvent, useState } from 'react';
-import { MOCK_TENANTS } from '@/components/dashboard/mocks/dashboardMocks';
-import { ErrorBanner } from '@/components/ui/StateViews';
+import { type FormEvent, useEffect, useState } from 'react';
+import { ErrorBanner, LoadingState } from '@/components/ui/StateViews';
+import { ApiError, tenantsApi } from '@/lib/api';
 import type { TenantDto } from '@/types/api';
 
 export default function TenantSettingsPage() {
-  const [tenant, setTenant] = useState<TenantDto>(MOCK_TENANTS[0]);
-  const [name, setName] = useState(MOCK_TENANTS[0].name);
-  const [description, setDescription] = useState(MOCK_TENANTS[0].description ?? '');
-  const [imageUrl, setImageUrl] = useState(MOCK_TENANTS[0].imageUrl ?? '');
+  const [tenant, setTenant] = useState<TenantDto | null>(null);
+  const [name, setName] = useState('');
+  const [description, setDescription] = useState('');
+  const [imageUrl, setImageUrl] = useState('');
+  const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [reloadTick, setReloadTick] = useState(0);
+  const [isTogglingStatus, setIsTogglingStatus] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [feedbackMessage, setFeedbackMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  const handleToggleOpen = () => {
+  useEffect(() => {
+    let active = true;
+
+    async function loadTenantProfile() {
+      try {
+        const data = await tenantsApi.getMe();
+        if (active) {
+          setTenant(data);
+          setName(data.name);
+          setDescription(data.description ?? '');
+          setImageUrl(data.imageUrl ?? '');
+          setLoadError(null);
+        }
+      } catch (err) {
+        if (active) {
+          setLoadError(
+            err instanceof ApiError
+              ? err.message
+              : 'Gagal memuat profil stand kantin.'
+          );
+        }
+      } finally {
+        if (active) {
+          setIsLoading(false);
+        }
+      }
+    }
+
+    void loadTenantProfile();
+
+    return () => {
+      active = false;
+    };
+  }, [reloadTick]);
+
+  const handleToggleOpen = async () => {
+    if (!tenant) return;
     setErrorMessage(null);
+    setFeedbackMessage(null);
+
     if (!tenant.isActive) {
       setErrorMessage(
         'Stand sedang dinonaktifkan oleh Admin Kantin. Hubungi Admin sebelum membuka stand.'
@@ -23,21 +65,31 @@ export default function TenantSettingsPage() {
       return;
     }
 
-    const nextOpen = !tenant.isOpen;
-    setTenant((prev) => ({
-      ...prev,
-      isOpen: nextOpen,
-      updatedAt: new Date().toISOString(),
-    }));
-    setFeedbackMessage(
-      nextOpen
-        ? 'Stand berhasil dibuka. Pelanggan kini dapat memesan menu Anda.'
-        : 'Stand berhasil ditutup sementara. Menu tidak dapat dipesan pelanggan.'
-    );
+    setIsTogglingStatus(true);
+    try {
+      const updated = await tenantsApi.updateMyStatus({
+        isOpen: !tenant.isOpen,
+      });
+      setTenant(updated);
+      setFeedbackMessage(
+        updated.isOpen
+          ? 'Stand berhasil dibuka. Pelanggan kini dapat memesan menu Anda.'
+          : 'Stand berhasil ditutup sementara. Menu tidak dapat dipesan pelanggan.'
+      );
+    } catch (err) {
+      setErrorMessage(
+        err instanceof ApiError
+          ? err.message
+          : 'Gagal memperbarui status operasional stand.'
+      );
+    } finally {
+      setIsTogglingStatus(false);
+    }
   };
 
   const handleSaveProfile = async (e: FormEvent) => {
     e.preventDefault();
+    if (!tenant) return;
     setErrorMessage(null);
     setFeedbackMessage(null);
 
@@ -48,19 +100,43 @@ export default function TenantSettingsPage() {
 
     setIsSaving(true);
     try {
-      await new Promise((resolve) => setTimeout(resolve, 250));
-      setTenant((prev) => ({
-        ...prev,
+      const updated = await tenantsApi.updateMe({
         name: name.trim(),
         description: description.trim() || null,
         imageUrl: imageUrl.trim() || null,
-        updatedAt: new Date().toISOString(),
-      }));
+      });
+      setTenant(updated);
+      setName(updated.name);
+      setDescription(updated.description ?? '');
+      setImageUrl(updated.imageUrl ?? '');
       setFeedbackMessage('Informasi profil stand berhasil diperbarui.');
+    } catch (err) {
+      setErrorMessage(
+        err instanceof ApiError
+          ? err.message
+          : 'Gagal menyimpan perubahan profil stand.'
+      );
     } finally {
       setIsSaving(false);
     }
   };
+
+  if (isLoading) {
+    return <LoadingState label="Memuat pengaturan stand..." />;
+  }
+
+  if (loadError || !tenant) {
+    return (
+      <ErrorBanner
+        message={loadError ?? 'Profil stand tidak ditemukan.'}
+        onRetry={() => {
+          setIsLoading(true);
+          setLoadError(null);
+          setReloadTick((t) => t + 1);
+        }}
+      />
+    );
+  }
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">
@@ -112,14 +188,19 @@ export default function TenantSettingsPage() {
 
           <button
             type="button"
-            onClick={handleToggleOpen}
-            className={`shrink-0 rounded-lg px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition ${
+            disabled={isTogglingStatus}
+            onClick={() => void handleToggleOpen()}
+            className={`shrink-0 rounded-lg px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition disabled:opacity-60 cursor-pointer ${
               tenant.isOpen
                 ? 'bg-red-600 hover:bg-red-700'
                 : 'bg-emerald-600 hover:bg-emerald-700'
             }`}
           >
-            {tenant.isOpen ? 'Tutup Stand Sekarang' : 'Buka Stand Sekarang'}
+            {isTogglingStatus
+              ? 'Memproses...'
+              : tenant.isOpen
+                ? 'Tutup Stand Sekarang'
+                : 'Buka Stand Sekarang'}
           </button>
         </div>
       </section>
@@ -191,7 +272,7 @@ export default function TenantSettingsPage() {
           <button
             type="submit"
             disabled={isSaving}
-            className="rounded-lg bg-kanpus-blue px-5 py-2 text-sm font-semibold text-white shadow-xs transition hover:bg-kanpus-navy disabled:opacity-60"
+            className="rounded-lg bg-kanpus-blue px-5 py-2 text-sm font-semibold text-white shadow-xs transition hover:bg-kanpus-navy disabled:opacity-60 cursor-pointer"
           >
             {isSaving ? 'Menyimpan...' : 'Simpan Perubahan'}
           </button>

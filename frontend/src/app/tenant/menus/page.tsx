@@ -1,17 +1,22 @@
 'use client';
 
-import { type FormEvent, useMemo, useState } from 'react';
+import { type FormEvent, useEffect, useMemo, useState } from 'react';
 import { formatRupiah } from '@/components/dashboard/DashboardComponents';
-import {
-  MOCK_CATEGORIES,
-  MOCK_TAGS,
-  MOCK_TENANT_MENUS,
-} from '@/components/dashboard/mocks/dashboardMocks';
-import { EmptyState, ErrorBanner } from '@/components/ui/StateViews';
-import type { MenuItemDto } from '@/types/api';
+import { EmptyState, ErrorBanner, LoadingState } from '@/components/ui/StateViews';
+import { useAuth } from '@/context/AuthContext';
+import { ApiError, categoriesApi, menusApi, tagsApi } from '@/lib/api';
+import type { CategoryDto, MenuItemDto, TagDto } from '@/types/api';
 
 export default function TenantMenusPage() {
-  const [menus, setMenus] = useState<MenuItemDto[]>(MOCK_TENANT_MENUS);
+  const { user } = useAuth();
+  const [menus, setMenus] = useState<MenuItemDto[]>([]);
+  const [categories, setCategories] = useState<CategoryDto[]>([]);
+  const [tags, setTags] = useState<TagDto[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [busyMenuId, setBusyMenuId] = useState<string | null>(null);
+  const [reloadTick, setReloadTick] = useState(0);
+
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -21,13 +26,61 @@ export default function TenantMenusPage() {
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [name, setName] = useState('');
-  const [categoryId, setCategoryId] = useState(MOCK_CATEGORIES[0].id);
+  const [categoryId, setCategoryId] = useState('');
   const [price, setPrice] = useState('15000');
   const [stock, setStock] = useState('10');
   const [isAvailable, setIsAvailable] = useState(true);
   const [description, setDescription] = useState('');
   const [imageUrl, setImageUrl] = useState('');
   const [selectedTagIds, setSelectedTagIds] = useState<string[]>([]);
+
+  useEffect(() => {
+    if (!user?.tenantId) return;
+
+    let active = true;
+    const tenantId = user.tenantId;
+
+    async function loadInitialData() {
+      try {
+        const [cats, tagList, menusRes] = await Promise.all([
+          categoriesApi.list(),
+          tagsApi.list(),
+          menusApi.list({
+            tenantId,
+            limit: 100,
+            sortBy: 'createdAt',
+            sortOrder: 'desc',
+          }),
+        ]);
+
+        if (active) {
+          setCategories(cats);
+          setTags(tagList);
+          setMenus(menusRes.data);
+          setCategoryId((prev) => prev || cats[0]?.id || '');
+          setErrorMessage(null);
+        }
+      } catch (err) {
+        if (active) {
+          setErrorMessage(
+            err instanceof ApiError
+              ? err.message
+              : 'Gagal memuat daftar menu dan kategori.'
+          );
+        }
+      } finally {
+        if (active) {
+          setIsLoading(false);
+        }
+      }
+    }
+
+    void loadInitialData();
+
+    return () => {
+      active = false;
+    };
+  }, [user?.tenantId, reloadTick]);
 
   const filteredMenus = useMemo(() => {
     return menus.filter((m) => {
@@ -41,7 +94,7 @@ export default function TenantMenusPage() {
   const openCreateForm = () => {
     setEditingId(null);
     setName('');
-    setCategoryId(MOCK_CATEGORIES[0]?.id ?? '');
+    setCategoryId(categories[0]?.id ?? '');
     setPrice('15000');
     setStock('10');
     setIsAvailable(true);
@@ -72,7 +125,7 @@ export default function TenantMenusPage() {
     );
   };
 
-  const handleSubmitForm = (e: FormEvent) => {
+  const handleSubmitForm = async (e: FormEvent) => {
     e.preventDefault();
     setErrorMessage(null);
     setSuccessMessage(null);
@@ -88,8 +141,8 @@ export default function TenantMenusPage() {
       setErrorMessage('Kategori menu wajib dipilih.');
       return;
     }
-    if (Number.isNaN(parsedPrice) || parsedPrice <= 0) {
-      setErrorMessage('Harga menu harus lebih besar dari Rp 0.');
+    if (!Number.isInteger(parsedPrice) || parsedPrice <= 0) {
+      setErrorMessage('Harga menu harus berupa angka bulat lebih dari Rp 0.');
       return;
     }
     if (!Number.isInteger(parsedStock) || parsedStock < 0) {
@@ -97,64 +150,50 @@ export default function TenantMenusPage() {
       return;
     }
 
-    const categoryObj =
-      MOCK_CATEGORIES.find((c) => c.id === categoryId) ?? MOCK_CATEGORIES[0];
-    const tagObjs = MOCK_TAGS.filter((t) => selectedTagIds.includes(t.id));
+    setIsSubmitting(true);
+    try {
+      if (editingId) {
+        const updated = await menusApi.update(editingId, {
+          categoryId,
+          name: name.trim(),
+          price: parsedPrice,
+          stock: parsedStock,
+          isAvailable: parsedStock > 0 ? isAvailable : false,
+          description: description.trim() || null,
+          imageUrl: imageUrl.trim() || null,
+          tagIds: selectedTagIds,
+        });
+        setMenus((prev) => prev.map((m) => (m.id === updated.id ? updated : m)));
+        setSuccessMessage(`Menu "${updated.name}" berhasil diperbarui.`);
+      } else {
+        const created = await menusApi.create({
+          categoryId,
+          name: name.trim(),
+          price: parsedPrice,
+          stock: parsedStock,
+          isAvailable: parsedStock > 0 ? isAvailable : false,
+          description: description.trim() || undefined,
+          imageUrl: imageUrl.trim() || undefined,
+          tagIds: selectedTagIds,
+        });
+        setMenus((prev) => [created, ...prev]);
+        setSuccessMessage(`Menu baru "${created.name}" berhasil ditambahkan.`);
+      }
 
-    if (editingId) {
-      setMenus((prev) =>
-        prev.map((m) =>
-          m.id === editingId
-            ? {
-                ...m,
-                name: name.trim(),
-                categoryId,
-                category: categoryObj,
-                price: parsedPrice,
-                stock: parsedStock,
-                isAvailable: parsedStock > 0 ? isAvailable : false,
-                description: description.trim() || null,
-                imageUrl: imageUrl.trim() || null,
-                tags: tagObjs,
-                updatedAt: new Date().toISOString(),
-              }
-            : m
-        )
+      setIsFormOpen(false);
+      setEditingId(null);
+    } catch (err) {
+      setErrorMessage(
+        err instanceof ApiError ? err.message : 'Gagal menyimpan data menu.'
       );
-      setSuccessMessage(`Menu "${name.trim()}" berhasil diperbarui.`);
-    } else {
-      const newMenu: MenuItemDto = {
-        id: `menu-${Date.now()}`,
-        tenantId: 'tenant-1',
-        categoryId,
-        name: name.trim(),
-        description: description.trim() || null,
-        price: parsedPrice,
-        stock: parsedStock,
-        isAvailable: parsedStock > 0 ? isAvailable : false,
-        imageUrl: imageUrl.trim() || null,
-        category: categoryObj,
-        tags: tagObjs,
-        tenant: {
-          id: 'tenant-1',
-          name: 'Warung Bu Susi — Penyetan & Ayam Geprek',
-          boothCode: 'K-01',
-          isActive: true,
-          isOpen: true,
-        },
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-      };
-      setMenus((prev) => [newMenu, ...prev]);
-      setSuccessMessage(`Menu baru "${newMenu.name}" berhasil ditambahkan.`);
+    } finally {
+      setIsSubmitting(false);
     }
-
-    setIsFormOpen(false);
-    setEditingId(null);
   };
 
-  const handleToggleAvailability = (item: MenuItemDto) => {
+  const handleToggleAvailability = async (item: MenuItemDto) => {
     setErrorMessage(null);
+    setSuccessMessage(null);
     if (!item.isAvailable && item.stock <= 0) {
       setErrorMessage(
         `Tidak dapat mengaktifkan "${item.name}" karena stok masih 0. Ubah stok terlebih dahulu.`
@@ -162,19 +201,53 @@ export default function TenantMenusPage() {
       return;
     }
 
-    setMenus((prev) =>
-      prev.map((m) =>
-        m.id === item.id
-          ? { ...m, isAvailable: !m.isAvailable, updatedAt: new Date().toISOString() }
-          : m
-      )
-    );
+    setBusyMenuId(item.id);
+    try {
+      const updated = await menusApi.update(item.id, {
+        isAvailable: !item.isAvailable,
+      });
+      setMenus((prev) => prev.map((m) => (m.id === updated.id ? updated : m)));
+      setSuccessMessage(
+        `Menu "${updated.name}" ${updated.isAvailable ? 'diaktifkan' : 'dinonaktifkan'}.`
+      );
+    } catch (err) {
+      setErrorMessage(
+        err instanceof ApiError
+          ? err.message
+          : 'Gagal mengubah ketersediaan menu.'
+      );
+    } finally {
+      setBusyMenuId(null);
+    }
   };
 
-  const handleDeleteMenu = (item: MenuItemDto) => {
-    setMenus((prev) => prev.filter((m) => m.id !== item.id));
-    setSuccessMessage(`Menu "${item.name}" telah dihapus.`);
+  const handleDeleteMenu = async (item: MenuItemDto) => {
+    setErrorMessage(null);
+    setSuccessMessage(null);
+    setBusyMenuId(item.id);
+
+    try {
+      const res = await menusApi.remove(item.id);
+      if (res.deleted) {
+        setMenus((prev) => prev.filter((m) => m.id !== item.id));
+      } else if (res.softDisabled && res.item) {
+        setMenus((prev) =>
+          prev.map((m) => (m.id === item.id ? res.item! : m))
+        );
+      }
+      setSuccessMessage(res.message);
+    } catch (err) {
+      setErrorMessage(
+        err instanceof ApiError ? err.message : 'Gagal menghapus menu.'
+      );
+    } finally {
+      setBusyMenuId(null);
+    }
   };
+
+  if (isLoading) {
+    return <LoadingState label="Memuat daftar menu stand..." />;
+  }
 
   return (
     <div className="space-y-6">
@@ -189,13 +262,22 @@ export default function TenantMenusPage() {
         <button
           type="button"
           onClick={openCreateForm}
-          className="self-start rounded-lg bg-kanpus-blue px-4 py-2.5 text-xs font-semibold text-white shadow-xs transition hover:bg-kanpus-navy"
+          className="self-start rounded-lg bg-kanpus-blue px-4 py-2.5 text-xs font-semibold text-white shadow-xs transition hover:bg-kanpus-navy cursor-pointer"
         >
           + Tambah Menu Baru
         </button>
       </div>
 
-      {errorMessage ? <ErrorBanner message={errorMessage} /> : null}
+      {errorMessage ? (
+        <ErrorBanner
+          message={errorMessage}
+          onRetry={() => {
+            setIsLoading(true);
+            setErrorMessage(null);
+            setReloadTick((t) => t + 1);
+          }}
+        />
+      ) : null}
 
       {successMessage ? (
         <div
@@ -250,7 +332,7 @@ export default function TenantMenusPage() {
                 onChange={(e) => setCategoryId(e.target.value)}
                 className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-kanpus-blue focus:outline-none"
               >
-                {MOCK_CATEGORIES.map((cat) => (
+                {categories.map((cat) => (
                   <option key={cat.id} value={cat.id}>
                     {cat.name}
                   </option>
@@ -294,7 +376,7 @@ export default function TenantMenusPage() {
               Tag Menu (Bisa pilih lebih dari satu)
             </span>
             <div className="mt-2 flex flex-wrap gap-2">
-              {MOCK_TAGS.map((tag) => {
+              {tags.map((tag) => {
                 const checked = selectedTagIds.includes(tag.id);
                 return (
                   <button
@@ -359,6 +441,7 @@ export default function TenantMenusPage() {
             <div className="flex gap-2">
               <button
                 type="button"
+                disabled={isSubmitting}
                 onClick={() => setIsFormOpen(false)}
                 className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100"
               >
@@ -366,9 +449,14 @@ export default function TenantMenusPage() {
               </button>
               <button
                 type="submit"
-                className="rounded-lg bg-kanpus-blue px-5 py-2 text-xs font-semibold text-white hover:bg-kanpus-navy"
+                disabled={isSubmitting}
+                className="rounded-lg bg-kanpus-blue px-5 py-2 text-xs font-semibold text-white hover:bg-kanpus-navy disabled:opacity-60"
               >
-                {editingId ? 'Simpan Perubahan' : 'Simpan Menu'}
+                {isSubmitting
+                  ? 'Menyimpan...'
+                  : editingId
+                    ? 'Simpan Perubahan'
+                    : 'Simpan Menu'}
               </button>
             </div>
           </div>
@@ -390,7 +478,7 @@ export default function TenantMenusPage() {
           className="rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-kanpus-blue focus:outline-none"
         >
           <option value="">Semua Kategori</option>
-          {MOCK_CATEGORIES.map((cat) => (
+          {categories.map((cat) => (
             <option key={cat.id} value={cat.id}>
               {cat.name}
             </option>
@@ -408,6 +496,7 @@ export default function TenantMenusPage() {
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
           {filteredMenus.map((item) => {
             const isOutOfStock = !item.isAvailable || item.stock <= 0;
+            const isBusy = busyMenuId === item.id;
             return (
               <article
                 key={item.id}
@@ -458,8 +547,9 @@ export default function TenantMenusPage() {
                 <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200/80 pt-3">
                   <button
                     type="button"
-                    onClick={() => handleToggleAvailability(item)}
-                    className={`rounded-lg px-2.5 py-1.5 text-xs font-semibold ${
+                    disabled={isBusy}
+                    onClick={() => void handleToggleAvailability(item)}
+                    className={`rounded-lg px-2.5 py-1.5 text-xs font-semibold disabled:opacity-60 cursor-pointer ${
                       item.isAvailable
                         ? 'bg-amber-100 text-amber-800 hover:bg-amber-200'
                         : 'bg-emerald-100 text-emerald-800 hover:bg-emerald-200'
@@ -471,15 +561,17 @@ export default function TenantMenusPage() {
                   <div className="flex gap-1.5">
                     <button
                       type="button"
+                      disabled={isBusy}
                       onClick={() => openEditForm(item)}
-                      className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                      className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60 cursor-pointer"
                     >
                       Edit
                     </button>
                     <button
                       type="button"
-                      onClick={() => handleDeleteMenu(item)}
-                      className="rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold text-red-600 hover:bg-red-50"
+                      disabled={isBusy}
+                      onClick={() => void handleDeleteMenu(item)}
+                      className="rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold text-red-600 hover:bg-red-50 disabled:opacity-60 cursor-pointer"
                     >
                       Hapus
                     </button>
