@@ -1,28 +1,108 @@
 'use client';
 
-import { Suspense, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { useParams } from "next/navigation";
-import { MenuCard } from "@/components/customer/MenuCard";
-import { MOCK_MENUS, MOCK_TENANTS } from "@/lib/mockCustomer";
+import { useParams } from 'next/navigation';
+import { MenuCard } from '@/components/customer/MenuCard';
+import { EmptyState, ErrorBanner, LoadingState } from '@/components/ui/StateViews';
+import { ApiError, menusApi, tenantsApi } from '@/lib/api';
+import type { MenuItemDto, TenantDto } from '@/types/api';
 
 function TenantDetailContent() {
-    const params = useParams<{ id: string }>();
-    const tenant = MOCK_TENANTS.find((item) => item.id === params.id);
-    const [searchMenu, setSearchMenu] = useState('');
-    const tenantMenus = useMemo(() => {
-        if (!tenant) return [];
-        const q = searchMenu.trim().toLowerCase();
+  const params = useParams<{ id: string }>();
 
-        return MOCK_MENUS.filter((menu) => {
-            const matchTenant = menu.tenantId === tenant.id;
-            const matchQuery = !q || menu.name.toLowerCase().includes(q) || 
-            menu.description?.toLowerCase().includes(q);
-            return matchTenant && matchQuery;
-        });
-    }, [tenant, searchMenu]);
+  const [tenant, setTenant] = useState<TenantDto | null>(null);
+  const [menus, setMenus] = useState<MenuItemDto[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [notFound, setNotFound] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [reloadTick, setReloadTick] = useState(0);
+  const [searchMenu, setSearchMenu] = useState('');
 
-    if (!tenant) {
+  useEffect(() => {
+    let active = true;
+
+    async function loadTenantDetail() {
+      try {
+        const [tenantData, menusRes] = await Promise.all([
+          tenantsApi.getById(params.id),
+          menusApi.list({
+            tenantId: params.id,
+            limit: 50,
+            sortBy: 'name',
+            sortOrder: 'asc',
+          }),
+        ]);
+        if (active) {
+          setTenant(tenantData);
+          setMenus(menusRes.data);
+          setNotFound(false);
+          setError(null);
+        }
+      } catch (err) {
+        if (active) {
+          if (err instanceof ApiError && err.status === 404) {
+            setNotFound(true);
+            setError(null);
+          } else {
+            setError(
+              err instanceof ApiError
+                ? err.message
+                : 'Gagal memuat detail tenant dari server.'
+            );
+          }
+        }
+      } finally {
+        if (active) {
+          setLoading(false);
+        }
+      }
+    }
+
+    void loadTenantDetail();
+
+    return () => {
+      active = false;
+    };
+  }, [params.id, reloadTick]);
+
+  const tenantMenus = useMemo(() => {
+    const q = searchMenu.trim().toLowerCase();
+    if (!q) return menus;
+    return menus.filter(
+      (menu) =>
+        menu.name.toLowerCase().includes(q) ||
+        menu.description?.toLowerCase().includes(q) ||
+        menu.category.name.toLowerCase().includes(q)
+    );
+  }, [menus, searchMenu]);
+
+  function handleRetry() {
+    setLoading(true);
+    setError(null);
+    setNotFound(false);
+    setReloadTick((prev) => prev + 1);
+  }
+
+  if (loading) {
+    return <LoadingState label="Memuat detail tenant..." />;
+  }
+
+  if (error) {
+    return (
+      <div className="space-y-4 pb-12">
+        <Link
+          href="/tenants"
+          className="inline-flex items-center gap-1.5 text-sm font-semibold text-kanpus-blue hover:underline"
+        >
+          ← Kembali ke Daftar Tenant
+        </Link>
+        <ErrorBanner message={error} onRetry={handleRetry} />
+      </div>
+    );
+  }
+
+  if (notFound || !tenant) {
     return (
       <div className="mx-auto max-w-lg py-16 text-center">
         <h1 className="text-2xl font-bold text-kanpus-navy">
@@ -40,6 +120,8 @@ function TenantDetailContent() {
       </div>
     );
   }
+
+  const isOpenNow = tenant.isActive && tenant.isOpen;
 
   return (
     <div className="space-y-8 pb-12">
@@ -90,14 +172,17 @@ function TenantDetailContent() {
                 <h1 className="text-2xl sm:text-3xl font-bold text-kanpus-navy">
                   {tenant.name}
                 </h1>
+                <span className="rounded-full bg-kanpus-ice px-3 py-0.5 text-xs font-semibold text-kanpus-navy">
+                  {tenant.boothCode}
+                </span>
                 <span
                   className={`rounded-full px-3 py-0.5 text-xs font-semibold ${
-                    tenant.isOpen
+                    isOpenNow
                       ? 'bg-emerald-100 text-emerald-700'
                       : 'bg-rose-100 text-rose-700'
                   }`}
                 >
-                  {tenant.isOpen ? 'Buka' : 'Tutup'}
+                  {isOpenNow ? 'Buka' : 'Tutup'}
                 </span>
               </div>
 
@@ -108,22 +193,30 @@ function TenantDetailContent() {
               )}
             </div>
 
-            <div className="text-sm text-kanpus-muted">
-              Total Menu:{' '}
-              <span className="font-bold text-kanpus-navy">
-                {tenantMenus.length}
+            <div className="flex flex-wrap items-center gap-4 text-sm text-kanpus-muted">
+              <span>
+                Total Menu:{' '}
+                <span className="font-bold text-kanpus-navy">
+                  {menus.length}
+                </span>
               </span>
+              <span className="font-semibold text-amber-500">
+                ★ {tenant.averageRating !== null ? tenant.averageRating.toFixed(1) : 'Baru'}
+              </span>
+              <span>({tenant.reviewCount} ulasan)</span>
             </div>
           </div>
         </div>
       </section>
 
       {/* Banner jika tenant sedang tutup */}
-      {!tenant.isOpen && (
+      {!isOpenNow && (
         <div className="flex items-start gap-3 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3.5 text-sm text-rose-800">
           <span className="text-base leading-none">🔒</span>
           <div>
-            <p className="font-semibold">Tenant ini sedang tutup</p>
+            <p className="font-semibold">
+              {!tenant.isActive ? 'Tenant sedang dinonaktifkan' : 'Tenant ini sedang tutup'}
+            </p>
             <p className="mt-0.5 text-xs text-rose-700">
               Kamu tetap bisa melihat daftar menu yang tersedia, tetapi pemesanan
               belum dapat dilakukan saat ini.
@@ -167,11 +260,14 @@ function TenantDetailContent() {
             ))}
           </div>
         ) : (
-          <div className="rounded-2xl bg-white px-6 py-10 text-center shadow-sm border border-kanpus-sky/40">
-            <p className="text-sm font-semibold text-kanpus-navy">
-              Belum ada menu yang sesuai.
-            </p>
-          </div>
+          <EmptyState
+            title="Belum ada menu yang sesuai"
+            description={
+              searchMenu
+                ? 'Coba hapus kata kunci pencarian untuk melihat seluruh menu stan ini.'
+                : 'Stan ini belum memiliki menu terdaftar.'
+            }
+          />
         )}
       </section>
     </div>
@@ -180,13 +276,7 @@ function TenantDetailContent() {
 
 export default function TenantDetailPage() {
   return (
-    <Suspense
-      fallback={
-        <div className="py-12 text-center text-sm text-kanpus-muted">
-          Memuat detail tenant...
-        </div>
-      }
-    >
+    <Suspense fallback={<LoadingState label="Memuat detail tenant..." />}>
       <TenantDetailContent />
     </Suspense>
   );

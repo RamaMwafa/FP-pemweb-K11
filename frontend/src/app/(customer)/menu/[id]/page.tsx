@@ -1,30 +1,109 @@
 'use client';
 
-import { Suspense, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { MenuCard } from '@/components/customer/MenuCard';
-import { MOCK_MENUS, toMenuItemDto } from '@/lib/mockCustomer';
+import { ErrorBanner, LoadingState } from '@/components/ui/StateViews';
 import { useCart } from '@/context/CartContext';
+import { ApiError, menusApi } from '@/lib/api';
+import type { MenuItemDto } from '@/types/api';
 
 function formatRupiah(amount: number) {
-    return new Intl.NumberFormat('id-ID', {
-        style: 'currency',
-        currency: 'IDR',
-        minimumFractionDigits: 0,
-    }).format(amount);
+  return new Intl.NumberFormat('id-ID', {
+    style: 'currency',
+    currency: 'IDR',
+    minimumFractionDigits: 0,
+  }).format(amount);
 }
 
 function MenuDetailContent() {
   const params = useParams<{ id: string }>();
   const { addItem } = useCart();
-  const menu = MOCK_MENUS.find((item) => item.id === params.id);
+
+  const [menu, setMenu] = useState<MenuItemDto | null>(null);
+  const [relatedMenus, setRelatedMenus] = useState<MenuItemDto[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [notFound, setNotFound] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [reloadTick, setReloadTick] = useState(0);
 
   const [quantity, setQuantity] = useState(1);
   const [notes, setNotes] = useState('');
   const [addedFeedback, setAddedFeedback] = useState(false);
 
-  if (!menu) {
+  useEffect(() => {
+    let active = true;
+
+    async function loadMenuDetail() {
+      try {
+        const item = await menusApi.getById(params.id);
+        const relatedRes = await menusApi.list({
+          tenantId: item.tenantId,
+          limit: 4,
+        });
+
+        if (active) {
+          setMenu(item);
+          setRelatedMenus(
+            relatedRes.data.filter((entry) => entry.id !== item.id).slice(0, 2)
+          );
+          setNotFound(false);
+          setError(null);
+        }
+      } catch (err) {
+        if (active) {
+          if (err instanceof ApiError && err.status === 404) {
+            setNotFound(true);
+            setError(null);
+          } else {
+            setError(
+              err instanceof ApiError
+                ? err.message
+                : 'Gagal memuat detail menu dari server.'
+            );
+          }
+        }
+      } finally {
+        if (active) {
+          setLoading(false);
+        }
+      }
+    }
+
+    void loadMenuDetail();
+
+    return () => {
+      active = false;
+    };
+  }, [params.id, reloadTick]);
+
+  function handleRetry() {
+    setLoading(true);
+    setError(null);
+    setNotFound(false);
+    setReloadTick((prev) => prev + 1);
+  }
+
+  if (loading) {
+    return <LoadingState label="Memuat detail menu..." />;
+  }
+
+  if (error) {
+    return (
+      <div className="space-y-4 pb-12">
+        <Link
+          href="/menu"
+          className="inline-flex items-center gap-1.5 text-sm font-semibold text-kanpus-blue hover:underline"
+        >
+          ← Kembali ke Daftar Menu
+        </Link>
+        <ErrorBanner message={error} onRetry={handleRetry} />
+      </div>
+    );
+  }
+
+  if (notFound || !menu) {
     return (
       <div className="mx-auto max-w-lg py-16 text-center">
         <h1 className="text-2xl font-bold text-kanpus-navy">
@@ -43,16 +122,14 @@ function MenuDetailContent() {
     );
   }
 
-  const canOrder = menu.isAvailable && menu.tenantIsOpen && menu.stock > 0;
+  const tenantOpen = menu.tenant.isActive && menu.tenant.isOpen;
+  const canOrder = menu.isAvailable && tenantOpen && menu.stock > 0;
   const maxQty = Math.max(1, menu.stock);
-
-  const relatedMenus = MOCK_MENUS.filter(
-    (item) => item.tenantId === menu.tenantId && item.id !== menu.id
-  ).slice(0, 2);
+  const hasImage = Boolean(menu.imageUrl && menu.imageUrl.trim().length > 0);
 
   const handleAddToCart = () => {
-    if (!menu || !canOrder) return;
-    addItem(toMenuItemDto(menu), quantity, notes.trim() || undefined);
+    if (!canOrder) return;
+    addItem(menu, quantity, notes.trim() || undefined);
     setAddedFeedback(true);
     setTimeout(() => setAddedFeedback(false), 2000);
   };
@@ -73,15 +150,21 @@ function MenuDetailContent() {
       <section className="grid grid-cols-1 gap-8 rounded-2xl bg-white p-6 sm:p-8 shadow-sm border border-kanpus-sky/40 md:grid-cols-2">
         {/* Foto Menu */}
         <div className="relative aspect-[4/3] w-full overflow-hidden rounded-2xl bg-kanpus-ice">
-          <img
-            src={menu.imageUrl}
-            alt={menu.name}
-            className="h-full w-full object-cover"
-          />
+          {hasImage ? (
+            <img
+              src={menu.imageUrl!}
+              alt={menu.name}
+              className="h-full w-full object-cover"
+            />
+          ) : (
+            <div className="flex h-full w-full items-center justify-center text-sm text-slate-400">
+              Foto Menu
+            </div>
+          )}
           {!canOrder && (
             <div className="absolute inset-0 flex items-center justify-center bg-black/45">
               <span className="rounded-full bg-white px-4 py-1.5 text-xs font-bold text-kanpus-navy shadow">
-                {!menu.tenantIsOpen ? 'Tenant Sedang Tutup' : 'Stok Habis'}
+                {!tenantOpen ? 'Tenant Sedang Tutup' : 'Stok Habis'}
               </span>
             </div>
           )}
@@ -92,11 +175,16 @@ function MenuDetailContent() {
           <div className="space-y-3">
             <div className="flex flex-wrap items-center gap-2">
               <span className="rounded-full bg-kanpus-ice px-3 py-1 text-xs font-semibold text-kanpus-blue">
-                {menu.category}
+                {menu.category.name}
               </span>
-              <span className="text-xs font-semibold text-amber-500">
-                ★ {menu.rating.toFixed(1)}
-              </span>
+              {menu.tags.map((tag) => (
+                <span
+                  key={tag.id}
+                  className="rounded-full border border-kanpus-sky/60 bg-white px-2.5 py-0.5 text-xs font-medium text-kanpus-navy"
+                >
+                  {tag.name}
+                </span>
+              ))}
               <span className="text-xs text-kanpus-muted">
                 • Stok: {menu.stock}
               </span>
@@ -111,7 +199,9 @@ function MenuDetailContent() {
               className="inline-flex items-center gap-1.5 text-sm font-medium text-kanpus-muted hover:text-kanpus-blue"
             >
               <span>📍</span>
-              <span>{menu.tenantName}</span>
+              <span>
+                {menu.tenant.name} ({menu.tenant.boothCode})
+              </span>
             </Link>
 
             <p className="text-2xl font-bold text-kanpus-blue pt-1">
@@ -192,7 +282,7 @@ function MenuDetailContent() {
         <section>
           <div className="mb-4 flex items-center justify-between">
             <h2 className="text-xl font-bold text-kanpus-navy">
-              Menu Lain dari {menu.tenantName}
+              Menu Lain dari {menu.tenant.name}
             </h2>
             <Link
               href={`/tenants/${menu.tenantId}`}
@@ -210,19 +300,12 @@ function MenuDetailContent() {
         </section>
       )}
     </div>
-
   );
 }
 
 export default function MenuDetailPage() {
   return (
-    <Suspense
-      fallback={
-        <div className="py-12 text-center text-sm text-kanpus-muted">
-          Memuat detail menu...
-        </div>
-      }
-    >
+    <Suspense fallback={<LoadingState label="Memuat detail menu..." />}>
       <MenuDetailContent />
     </Suspense>
   );
