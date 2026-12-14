@@ -105,8 +105,43 @@ export default function OrdersPage() {
   }, []);
 
   useEffect(() => {
-    loadOrders();
-  }, [loadOrders]);
+    let active = true;
+
+    async function fetchInitialOrders() {
+      try {
+        const res = await ordersApi.list({
+          limit: 50,
+          sortBy: 'createdAt',
+          sortOrder: 'desc',
+        });
+        if (active) {
+          setOrders(res.data);
+        }
+      } catch (err) {
+        if (active) {
+          if (err instanceof ApiError) {
+            if (err.status === 401) {
+              setError('Silakan login terlebih dahulu untuk melihat pesananmu.');
+            } else {
+              setError(err.message);
+            }
+          } else {
+            setError('Gagal memuat daftar pesanan dari server.');
+          }
+        }
+      } finally {
+        if (active) {
+          setIsLoading(false);
+        }
+      }
+    }
+
+    void fetchInitialOrders();
+
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const updateOrderInState = (updated: OrderDto) => {
     setOrders((prev) =>
