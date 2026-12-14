@@ -121,7 +121,7 @@ function MenuPageContent() {
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Cari nama menu atau tenant..."
-            className="w-full bg-transparent text-center text-sm text-gray-800 placeholder:text-gray-400 focus:outline-none"
+            className="w-full bg-transparent text-left text-sm text-gray-800 placeholder:text-gray-400 focus:outline-none"
           />
           {searchQuery && (
             <button
