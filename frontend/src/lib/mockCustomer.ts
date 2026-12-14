@@ -63,7 +63,7 @@ export const MOCK_MENUS: MenuItem[] = [
         description: 'Ayam fillet goreng renyah berisi daging asap dan keju mozzarella lumer, lengkap dengan sayuran dan saus spesial.',
         isAvailable: true,
         tenantIsOpen: true,
-        imageUrl: 'https://unsplash.com/photos/a-white-plate-topped-with-food-next-to-a-bowl-of-guacamole-SaL3KD0t9Vg',
+        imageUrl: 'https://www.stoneline.de/media/2b/1b/25/1773058349/knuspriges-cordon-bleu-mit-kartoffelsalat-und-gruenen-bohnen.jpg?ts=1773058349',
     },
     {
         id: 'beef-patty-bbq',
@@ -79,7 +79,7 @@ export const MOCK_MENUS: MenuItem[] = [
         description: 'Patty daging sapi panggang yang juicy disiram saus BBQ gurih manis, disajikan hangat bersama pelengkap.',
         isAvailable: true,
         tenantIsOpen: true,
-        imageUrl: 'https://unsplash.com/photos/sizzling-hamburger-steak-with-vegetables-and-sauce-GSBj5ME95ok',
+        imageUrl: 'https://www.justonecookbook.com/wp-content/uploads/2020/06/Japanese-Hamburger-Steak-Hambagu-1214-I-1-500x375.jpg',
     },
     {
         id: 'chicken-katsu',
@@ -95,7 +95,7 @@ export const MOCK_MENUS: MenuItem[] = [
         description: 'Ayam fillet goreng tepung roti yang renyah di luar dan lembut di dalam, disajikan dengan saus spesial gurih dan nasi hangat.',
         isAvailable: true,
         tenantIsOpen: true,
-        imageUrl: 'https://unsplash.com/photos/a-close-up-of-a-plate-of-food-on-a-table-TFHV_c7dSi8',
+        imageUrl: 'https://dinnerthendessert.com/wp-content/uploads/2025/02/Chicken-Katsu.jpg',
     },
     {
         id: 'jus-jambu',
@@ -127,7 +127,7 @@ export const MOCK_MENUS: MenuItem[] = [
         description: 'Jus alpukat kental dan creamy dari buah matang pilihan, cocok diminum dingin.',
         isAvailable: true,
         tenantIsOpen: true,
-        imageUrl: 'https://unsplash.com/photos/an-avocado-on-a-plate-next-to-a-glass-of-juice-392jY-CVmD0',
+        imageUrl: 'https://cdn0-production-images-kly.akamaized.net/_1VBzWw8-Jjw9y-sbJiH2wAzmBg=/0x0:1000x563/1200x675/filters:quality(75):strip_icc():format(webp)/kly-media-production/medias/4659340/original/053837600_1700672532-shutterstock_2297180289.jpg',
     },
     {
         id: 'jus-mangga',
@@ -143,7 +143,7 @@ export const MOCK_MENUS: MenuItem[] = [
         description: 'Jus mangga harum manis yang segar, kental, dan kaya vitamin.',
         isAvailable: true,
         tenantIsOpen: true,
-        imageUrl: 'https://unsplash.com/photos/two-glasses-of-orange-juice-on-a-plate-JWboftOg9FE',
+        imageUrl: 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQfj6gGRunOgdn99yhavqFJfTl9Hw_Plo5m91s-1j8qbyAdMwy49dHL34CX&s=10',
     },
     {
         id: 'piscok-keju',
@@ -191,7 +191,7 @@ export const MOCK_MENUS: MenuItem[] = [
         description: 'Pisang goreng original renyah di luar dan lembut di dalam, pas untuk teman santai.',
         isAvailable: true,
         tenantIsOpen: true,
-        imageUrl: 'https://unsplash.com/photos/a-plate-of-food-RNa0Ex30C2w',
+        imageUrl: 'https://cdn0-production-images-kly.akamaized.net/_Sn3MVp0lymhHGr4BtuuVwYc3a4=/1280x720/smart/filters:quality(75):strip_icc():format(webp)/kly-media-production/medias/9356825/original/064573800_1790221943-ChatGPT_Image_Sep_24__2026__10_44_20_AM.jpg',
     },
     {
         id: 'rawon',

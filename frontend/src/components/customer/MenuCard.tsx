@@ -55,7 +55,7 @@ export function MenuCard({ menu, onOrderClick }: MenuCardProps) {
       </Link>
 
       <div className="mt-2 flex items-center justify-between">
-        <span className="text-xs font-semibold text-amber-500">★ {menu.rating.toFixed(1)}</span>
+        <span className="text-s font-semibold text-amber-500">★ {menu.rating.toFixed(1)}</span>
 
         <button
           type="button"
