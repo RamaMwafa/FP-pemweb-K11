@@ -1,16 +1,17 @@
 'use client';
 
 import Link from 'next/link';
-import type { Tenant } from '@/types/customer';
+import type { TenantDto } from '@/types/api';
 import { Badge } from './Badge';
 
 interface TenantCardProps {
-  tenant: Tenant;
+  tenant: TenantDto;
 }
 
 export function TenantCard({ tenant }: TenantCardProps) {
-  const isDisabled = !tenant.isOpen;
-  const hasImage = tenant.imageUrl.trim().length > 0;
+  const isOpenNow = tenant.isActive && tenant.isOpen;
+  const isDisabled = !isOpenNow;
+  const hasImage = Boolean(tenant.imageUrl && tenant.imageUrl.trim().length > 0);
 
   return (
     <Link
@@ -22,7 +23,7 @@ export function TenantCard({ tenant }: TenantCardProps) {
       <div className="relative h-36 w-full overflow-hidden rounded-xl bg-slate-100">
         {hasImage ? (
           <img
-            src={tenant.imageUrl}
+            src={tenant.imageUrl!}
             alt={tenant.name}
             className="h-full w-full object-cover"
           />
@@ -35,20 +36,22 @@ export function TenantCard({ tenant }: TenantCardProps) {
 
       <div className="mt-3 flex items-center justify-between gap-2">
         <h3 className="line-clamp-1 font-bold text-foreground">{tenant.name}</h3>
-        <Badge variant={tenant.isOpen ? 'green' : 'gray'}>
-          {tenant.isOpen ? 'Buka' : 'Tutup'}
+        <Badge variant={isOpenNow ? 'green' : 'gray'}>
+          {isOpenNow ? 'Buka' : 'Tutup'}
         </Badge>
       </div>
 
       <p className="mt-1 line-clamp-2 min-h-8 text-xs text-kanpus-muted">
-        {tenant.description.trim() || 'Tenant Kantin Pusat ITS'}
+        {tenant.description?.trim() || 'Tenant Kantin Pusat ITS'}
       </p>
 
       <div className="mt-2 flex items-center justify-between text-xs">
         <span className="font-semibold text-amber-500">
-          ★ {tenant.rating.toFixed(1)}
+          ★ {tenant.averageRating !== null ? tenant.averageRating.toFixed(1) : 'Baru'}
         </span>
-        <span className="text-kanpus-muted">({tenant.reviewCount} ulasan)</span>
+        <span className="text-kanpus-muted">
+          {tenant.boothCode} • ({tenant.reviewCount} ulasan)
+        </span>
       </div>
 
       <div

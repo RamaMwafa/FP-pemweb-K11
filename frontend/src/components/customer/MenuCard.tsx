@@ -1,26 +1,29 @@
 'use client';
 
 import Link from 'next/link';
-import { formatRupiah, toMenuItemDto } from '@/lib/mockCustomer';
 import { useCart } from '@/context/CartContext';
-import type { MenuItem } from '@/types/customer';
+import type { MenuItemDto } from '@/types/api';
 
 interface MenuCardProps {
-    menu: MenuItem;
-    onOrderClick?: (menu: MenuItem) => void;
+  menu: MenuItemDto;
+  onOrderClick?: (menu: MenuItemDto) => void;
 }
 
+const formatRupiah = (amount: number) =>
+  `Rp ${amount.toLocaleString('id-ID')}`;
+
 export function MenuCard({ menu, onOrderClick }: MenuCardProps) {
-  const isDisabled = !menu.isAvailable || !menu.tenantIsOpen || menu.stock <= 0;
-  const hasImage = menu.imageUrl.trim().length > 0;
+  const tenantOpen = menu.tenant.isActive && menu.tenant.isOpen;
+  const isDisabled = !menu.isAvailable || !tenantOpen || menu.stock <= 0;
+  const hasImage = Boolean(menu.imageUrl && menu.imageUrl.trim().length > 0);
   const { addItem } = useCart();
 
   const handleOrder = (e: React.MouseEvent<HTMLButtonElement>) => {
     e.preventDefault();
     e.stopPropagation();
-    if (!menu.isAvailable || !menu.tenantIsOpen || menu.stock <= 0) return;
+    if (isDisabled) return;
 
-    addItem(toMenuItemDto(menu), 1);
+    addItem(menu, 1);
     onOrderClick?.(menu);
   };
 
@@ -39,7 +42,7 @@ export function MenuCard({ menu, onOrderClick }: MenuCardProps) {
         <div className="relative h-32 w-full overflow-hidden rounded-xl bg-slate-100">
           {hasImage ? (
             <img
-              src={menu.imageUrl}
+              src={menu.imageUrl!}
               alt={menu.name}
               className="h-full w-full object-cover"
             />
@@ -50,7 +53,7 @@ export function MenuCard({ menu, onOrderClick }: MenuCardProps) {
           )}
           {isDisabled && (
             <span className="absolute inset-0 flex items-center justify-center bg-black/45 text-xs font-semibold text-white">
-              {!menu.tenantIsOpen ? 'Stan Tutup' : 'Habis'}
+              {!tenantOpen ? 'Stan Tutup' : 'Habis'}
             </span>
           )}
         </div>
@@ -62,11 +65,15 @@ export function MenuCard({ menu, onOrderClick }: MenuCardProps) {
           </span>
         </div>
 
-        <p className="mt-0.5 text-xs text-kanpus-muted">📍 {menu.tenantName}</p>
+        <p className="mt-0.5 text-xs text-kanpus-muted">
+          📍 {menu.tenant.name} ({menu.tenant.boothCode})
+        </p>
       </Link>
 
-      <div className="mt-2 flex items-center justify-between">
-        <span className="text-s font-semibold text-amber-500">★ {menu.rating.toFixed(1)}</span>
+      <div className="mt-2 flex items-center justify-between gap-2">
+        <span className="text-xs font-medium text-kanpus-muted">
+          {menu.category.name} • Stok {menu.stock}
+        </span>
 
         <button
           type="button"
