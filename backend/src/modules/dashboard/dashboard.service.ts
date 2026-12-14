@@ -29,18 +29,11 @@ function buildOrderFilter(query: Record<string, unknown>, fixedTenantId?: string
 }
 
 async function computeOrderMetrics(orderWhere: Prisma.OrderWhereInput) {
-  const [statusGroups, completedAgg, categories, orderItems] = await Promise.all([
+  const [statusGroups, categories, orderItems] = await Promise.all([
     prisma.order.groupBy({
       by: ["status"],
       where: orderWhere,
       _count: { _all: true },
-      _sum: { totalAmount: true },
-    }),
-    prisma.order.aggregate({
-      where: {
-        ...orderWhere,
-        status: OrderStatus.COMPLETED,
-      },
       _sum: { totalAmount: true },
     }),
     prisma.category.findMany({
@@ -83,7 +76,7 @@ async function computeOrderMetrics(orderWhere: Prisma.OrderWhereInput) {
   }));
 
   const totalOrders = byStatus.reduce((acc, s) => acc + s.count, 0);
-  const completedRevenue = completedAgg._sum.totalAmount ?? 0;
+  const completedRevenue = statusMap.get(OrderStatus.COMPLETED)?.totalRevenue ?? 0;
 
   const categoryAgg = new Map<string, { itemsSold: number; totalRevenue: number }>();
   for (const item of orderItems) {
@@ -165,14 +158,16 @@ export async function getAdminDashboard(query: Record<string, unknown>) {
       where: orderWhere,
       _count: { _all: true },
     }),
-    prisma.order.groupBy({
-      by: ["tenantId"],
-      where: {
-        ...orderWhere,
-        status: OrderStatus.COMPLETED,
-      },
-      _sum: { totalAmount: true },
-    }),
+    orderWhere.status && orderWhere.status !== OrderStatus.COMPLETED
+      ? Promise.resolve([])
+      : prisma.order.groupBy({
+          by: ["tenantId"],
+          where: {
+            ...orderWhere,
+            status: OrderStatus.COMPLETED,
+          },
+          _sum: { totalAmount: true },
+        }),
   ]);
 
   const countMap = new Map(allTenantOrders.map((row) => [row.tenantId, row._count._all]));
