@@ -3,63 +3,119 @@
 import { useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { useCart } from '@/context/CartContext';
+import { ApiError, ordersApi } from '@/lib/api';
+import type {
+  CheckoutResponse,
+  FulfillmentMethod,
+  PaymentMethod,
+} from '@/types/api';
 
-type OrderType = 'dine-in' | 'takeaway';
-type PaymentMethod = 'qris' | 'cash';
-
-interface OrderReceipt {
-    orderCode: string;
-    customerName: string;
-    phone: string;
-    orderType: OrderType;
-    paymentMethod: PaymentMethod;
-    totalItems: number;
-    totalAmount: number;
-}
-
-const formatRupiah = (amount: number) => new Intl.NumberFormat('id-ID', {
+const formatRupiah = (amount: number) =>
+  new Intl.NumberFormat('id-ID', {
     style: 'currency',
     currency: 'IDR',
     minimumFractionDigits: 0,
-}).format(amount);
+  }).format(amount);
 
 export default function CheckoutPage() {
-  const { items, totalItems, totalAmount, clearCart } = useCart();
+  const { items, totalAmount, clearCart } = useCart();
 
-  const [customerName, setCustomerName] = useState('');
-  const [phone, setPhone] = useState('');
-  const [orderType, setOrderType] = useState<OrderType>('dine-in');
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('qris');
-  const [extraNote, setExtraNote] = useState('');
+  const [fulfillmentMethod, setFulfillmentMethod] =
+    useState<FulfillmentMethod>('SELF_PICKUP');
+  const [deliveryLocation, setDeliveryLocation] = useState('');
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('QRIS');
+  const [notes, setNotes] = useState('');
   const [error, setError] = useState('');
-  const [receipt, setReceipt] = useState<OrderReceipt | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isPaying, setIsPaying] = useState(false);
+  const [receipt, setReceipt] = useState<CheckoutResponse | null>(null);
 
-  const handleSubmit = (e: FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
 
-    if (!customerName.trim() || !phone.trim()) {
-      setError('Nama pemesan dan nomor WhatsApp wajib diisi.');
+    if (fulfillmentMethod === 'DELIVERY' && !deliveryLocation.trim()) {
+      setError('Lokasi pengantaran wajib diisi untuk metode antar.');
       return;
     }
 
-    setError('');
-    const randomCode = `KNP-${Math.floor(100000 + Math.random() * 900000)}`;
+    try {
+      setIsSubmitting(true);
+      setError('');
 
-    setReceipt({
-      orderCode: randomCode,
-      customerName: customerName.trim(),
-      phone: phone.trim(),
-      orderType,
-      paymentMethod,
-      totalItems,
-      totalAmount,
-    });
+      const response = await ordersApi.checkout({
+        items: items.map((item) => ({
+          menuItemId: item.menu.id,
+          quantity: item.quantity,
+          ...(item.notes ? { notes: item.notes } : {}),
+        })),
+        fulfillmentMethod,
+        ...(fulfillmentMethod === 'DELIVERY'
+          ? { deliveryLocation: deliveryLocation.trim() }
+          : {}),
+        paymentMethod,
+        ...(notes.trim() ? { notes: notes.trim() } : {}),
+      });
 
-    clearCart();
+      setReceipt(response);
+      clearCart();
+    } catch (err) {
+      if (err instanceof ApiError) {
+        if (err.status === 401) {
+          setError('Sesi login belum aktif. Silakan login terlebih dahulu.');
+        } else {
+          setError(err.message);
+        }
+      } else {
+        setError('Gagal membuat pesanan. Pastikan server backend aktif.');
+      }
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
-  // Tampilan setelah pesanan berhasil dibuat
+  const handleSimulateQrisPayment = async () => {
+    if (!receipt) return;
+
+    try {
+      setIsPaying(true);
+      setError('');
+
+      if (receipt.checkoutGroupId) {
+        const res = await ordersApi.payCheckoutGroupQris(
+          receipt.checkoutGroupId
+        );
+        setReceipt({
+          checkoutGroupId: res.checkoutGroupId,
+          orders: res.orders,
+        });
+      } else if (receipt.orders[0]) {
+        const res = await ordersApi.payQris(receipt.orders[0].id);
+        setReceipt({
+          checkoutGroupId: null,
+          orders: [res.order],
+        });
+      }
+    } catch (err) {
+      setError(
+        err instanceof ApiError
+          ? err.message
+          : 'Gagal memproses pembayaran QRIS.'
+      );
+    } finally {
+      setIsPaying(false);
+    }
+  };
+
+  // Tampilan struk setelah pesanan berhasil dibuat
   if (receipt) {
+    const grandTotal = receipt.orders.reduce(
+      (sum, order) => sum + order.totalAmount,
+      0
+    );
+    const hasUnpaidQris = receipt.orders.some(
+      (o) => o.paymentMethod === 'QRIS' && o.paymentStatus === 'UNPAID'
+    );
+
     return (
       <div className="mx-auto max-w-lg py-10">
         <div className="rounded-2xl border border-kanpus-sky/40 bg-white p-6 text-center shadow-sm space-y-4">
@@ -72,49 +128,87 @@ export default function CheckoutPage() {
               Pesanan Berhasil Dibuat!
             </h1>
             <p className="mt-1 text-sm text-kanpus-muted">
-              Tunjukkan kode pesanan ini saat mengambil pesanan di stan.
+              {hasUnpaidQris
+                ? 'Selesaikan pembayaran QRIS agar stan segera memproses pesananmu.'
+                : 'Tunjukkan kode pesanan ini saat pengambilan pesanan.'}
             </p>
           </div>
 
-          <div className="rounded-xl bg-kanpus-ice/60 p-4 text-left text-sm space-y-2">
-            <div className="flex justify-between">
-              <span className="text-kanpus-muted">Kode Pesanan</span>
-              <span className="font-bold text-kanpus-navy">{receipt.orderCode}</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-kanpus-muted">Pemesan</span>
-              <span className="font-medium text-kanpus-navy">{receipt.customerName}</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-kanpus-muted">Tipe Pesanan</span>
+          {error && (
+            <p className="rounded-xl bg-rose-50 px-3 py-2 text-xs font-medium text-rose-600">
+              {error}
+            </p>
+          )}
+
+          <div className="rounded-xl bg-kanpus-ice/60 p-4 text-left text-sm space-y-3">
+            {receipt.orders.map((order) => (
+              <div
+                key={order.id}
+                className="flex items-center justify-between border-b border-kanpus-sky/30 pb-2 last:border-b-0 last:pb-0"
+              >
+                <div>
+                  <p className="font-bold text-kanpus-navy">
+                    {order.orderCode}
+                  </p>
+                  <p className="text-xs text-kanpus-muted">
+                    {order.tenant.name} ({order.tenant.boothCode})
+                  </p>
+                </div>
+                <div className="text-right">
+                  <p className="font-semibold text-kanpus-navy">
+                    {formatRupiah(order.totalAmount)}
+                  </p>
+                  <span
+                    className={`inline-block rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                      order.paymentStatus === 'PAID'
+                        ? 'bg-emerald-100 text-emerald-700'
+                        : 'bg-amber-100 text-amber-800'
+                    }`}
+                  >
+                    {order.paymentStatus === 'PAID' ? 'Lunas' : 'Belum Bayar'}
+                  </span>
+                </div>
+              </div>
+            ))}
+
+            <div className="flex justify-between pt-1 text-xs text-kanpus-muted">
+              <span>Metode Pengambilan</span>
               <span className="font-medium text-kanpus-navy">
-                {receipt.orderType === 'dine-in' ? 'Makan di Tempat' : 'Bungkus (Takeaway)'}
+                {receipt.orders[0]?.fulfillmentMethod === 'DELIVERY'
+                  ? `Antar (${receipt.orders[0]?.deliveryLocation ?? '-'})`
+                  : 'Ambil di Stan'}
               </span>
             </div>
-            <div className="flex justify-between">
-              <span className="text-kanpus-muted">Metode Bayar</span>
-              <span className="font-medium text-kanpus-navy">
-                {receipt.paymentMethod === 'qris' ? 'QRIS' : 'Tunai di Kasir'}
-              </span>
-            </div>
+
             <div className="flex justify-between border-t border-kanpus-sky/40 pt-2 font-bold text-kanpus-navy">
-              <span>Total Bayar ({receipt.totalItems} item)</span>
-              <span>{formatRupiah(receipt.totalAmount)}</span>
+              <span>Total Pembayaran</span>
+              <span>{formatRupiah(grandTotal)}</span>
             </div>
           </div>
 
-          <div className="flex flex-col sm:flex-row gap-3 pt-2">
+          {hasUnpaidQris && (
+            <button
+              type="button"
+              onClick={handleSimulateQrisPayment}
+              disabled={isPaying}
+              className="w-full rounded-full bg-kanpus-blue py-2.5 text-sm font-bold text-white transition hover:brightness-95 cursor-pointer disabled:opacity-60"
+            >
+              {isPaying ? 'Memverifikasi QRIS...' : 'Bayar QRIS Sekarang'}
+            </button>
+          )}
+
+          <div className="flex flex-col sm:flex-row gap-3 pt-1">
             <Link
-              href="/menu"
+              href="/orders"
               className="flex-1 rounded-full bg-kanpus-yellow py-2.5 text-sm font-bold text-kanpus-navy transition hover:brightness-95"
             >
-              Pesan Lagi
+              Lihat Status Pesanan
             </Link>
             <Link
-              href="/"
+              href="/menu"
               className="flex-1 rounded-full border border-kanpus-sky/60 py-2.5 text-sm font-semibold text-kanpus-navy transition hover:bg-kanpus-ice/50"
             >
-              Kembali ke Beranda
+              Pesan Lagi
             </Link>
           </div>
         </div>
@@ -152,7 +246,7 @@ export default function CheckoutPage() {
             Checkout Pesanan
           </h1>
           <p className="mt-1 text-sm text-kanpus-muted">
-            Lengkapi data pemesan dan pilih metode pembayaran
+            Pilih metode pengambilan dan pembayaran pesananmu
           </p>
         </div>
 
@@ -164,101 +258,91 @@ export default function CheckoutPage() {
         </Link>
       </section>
 
+      {error && (
+        <p className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-medium text-rose-600">
+          {error}
+        </p>
+      )}
+
       <form
         onSubmit={handleSubmit}
         className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start"
       >
         {/* Form Kiri */}
         <div className="lg:col-span-2 space-y-5">
-          {/* Data Pemesan */}
+          {/* Metode Pengambilan */}
           <section className="rounded-2xl border border-kanpus-sky/40 bg-white p-5 shadow-sm space-y-4">
             <h2 className="text-base font-bold text-kanpus-navy">
-              Data Pemesan
+              Metode Pengambilan
             </h2>
 
-            {error && (
-              <p className="rounded-xl bg-rose-50 px-3 py-2 text-xs font-medium text-rose-600">
-                {error}
-              </p>
-            )}
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label
-                  htmlFor="customerName"
-                  className="mb-1 block text-xs font-semibold text-kanpus-navy"
-                >
-                  Nama Lengkap / Panggilan *
-                </label>
-                <input
-                  id="customerName"
-                  type="text"
-                  value={customerName}
-                  onChange={(e) => setCustomerName(e.target.value)}
-                  placeholder="Contoh: Asha"
-                  className="w-full rounded-xl border border-kanpus-sky/60 px-3.5 py-2.5 text-sm text-kanpus-navy outline-none focus:border-kanpus-blue"
-                />
-              </div>
-
-              <div>
-                <label
-                  htmlFor="phone"
-                  className="mb-1 block text-xs font-semibold text-kanpus-navy"
-                >
-                  Nomor WhatsApp *
-                </label>
-                <input
-                  id="phone"
-                  type="tel"
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                  placeholder="08xxxxxxxxxx"
-                  className="w-full rounded-xl border border-kanpus-sky/60 px-3.5 py-2.5 text-sm text-kanpus-navy outline-none focus:border-kanpus-blue"
-                />
-              </div>
-            </div>
-
-            <div>
-              <label
-                htmlFor="extraNote"
-                className="mb-1 block text-xs font-semibold text-kanpus-navy"
-              >
-                Catatan Tambahan (Opsional)
-              </label>
-              <textarea
-                id="extraNote"
-                rows={2}
-                value={extraNote}
-                onChange={(e) => setExtraNote(e.target.value)}
-                placeholder="Misal: diambil jam 12.15, pisah sambal, dll."
-                className="w-full rounded-xl border border-kanpus-sky/60 px-3.5 py-2 text-sm text-kanpus-navy outline-none focus:border-kanpus-blue"
-              />
-            </div>
-          </section>
-
-          {/* Tipe Pesanan */}
-          <section className="rounded-2xl border border-kanpus-sky/40 bg-white p-5 shadow-sm space-y-3">
-            <h2 className="text-base font-bold text-kanpus-navy">
-              Tipe Pesanan
-            </h2>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {[
-                { value: 'dine-in' as const, label: 'Makan di Tempat' },
-                { value: 'takeaway' as const, label: 'Bungkus (Takeaway)' },
+                {
+                  value: 'SELF_PICKUP' as const,
+                  title: 'Ambil di Stan',
+                  desc: 'Ambil langsung di stan kantin saat siap',
+                },
+                {
+                  value: 'DELIVERY' as const,
+                  title: 'Antar ke Lokasi',
+                  desc: 'Diantar ke gedung / ruang kuliah di ITS',
+                },
               ].map((option) => (
                 <button
                   key={option.value}
                   type="button"
-                  onClick={() => setOrderType(option.value)}
-                  className={`rounded-xl border px-4 py-3 text-sm font-semibold transition cursor-pointer ${
-                    orderType === option.value
-                      ? 'border-kanpus-blue bg-kanpus-ice/70 text-kanpus-navy'
-                      : 'border-kanpus-sky/40 bg-white text-kanpus-muted hover:bg-slate-50'
+                  onClick={() => setFulfillmentMethod(option.value)}
+                  className={`rounded-xl border p-4 text-left transition cursor-pointer ${
+                    fulfillmentMethod === option.value
+                      ? 'border-kanpus-blue bg-kanpus-ice/70'
+                      : 'border-kanpus-sky/40 bg-white hover:bg-slate-50'
                   }`}
                 >
-                  {option.label}
+                  <p className="text-sm font-bold text-kanpus-navy">
+                    {option.title}
+                  </p>
+                  <p className="mt-0.5 text-xs text-kanpus-muted">
+                    {option.desc}
+                  </p>
                 </button>
               ))}
+            </div>
+
+            {fulfillmentMethod === 'DELIVERY' && (
+              <div>
+                <label
+                  htmlFor="deliveryLocation"
+                  className="mb-1 block text-xs font-semibold text-kanpus-navy"
+                >
+                  Lokasi Pengantaran *
+                </label>
+                <input
+                  id="deliveryLocation"
+                  type="text"
+                  value={deliveryLocation}
+                  onChange={(e) => setDeliveryLocation(e.target.value)}
+                  placeholder="Contoh: Gedung Tower 2 Lantai 3 / Lab Pemrograman"
+                  className="w-full rounded-xl border border-kanpus-sky/60 px-3.5 py-2.5 text-sm text-kanpus-navy outline-none focus:border-kanpus-blue"
+                />
+              </div>
+            )}
+
+            <div>
+              <label
+                htmlFor="notes"
+                className="mb-1 block text-xs font-semibold text-kanpus-navy"
+              >
+                Catatan Pesanan (Opsional)
+              </label>
+              <textarea
+                id="notes"
+                rows={2}
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                placeholder="Misal: diambil jam 12.15, pisah sambal, dll."
+                className="w-full rounded-xl border border-kanpus-sky/60 px-3.5 py-2 text-sm text-kanpus-navy outline-none focus:border-kanpus-blue"
+              />
             </div>
           </section>
 
@@ -270,14 +354,14 @@ export default function CheckoutPage() {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {[
                 {
-                  value: 'qris' as const,
+                  value: 'QRIS' as const,
                   title: 'QRIS',
                   desc: 'Bayar cepat via e-wallet / m-banking',
                 },
                 {
-                  value: 'cash' as const,
+                  value: 'CASH' as const,
                   title: 'Tunai di Kasir',
-                  desc: 'Bayar langsung saat ambil pesanan',
+                  desc: 'Bayar tunai langsung ke penjual',
                 },
               ].map((method) => (
                 <button
@@ -318,7 +402,9 @@ export default function CheckoutPage() {
                   <p className="truncate font-semibold text-kanpus-navy">
                     {item.quantity}x {item.menu.name}
                   </p>
-                  <p className="text-xs text-kanpus-muted">{item.menu.tenant.name}</p>
+                  <p className="text-xs text-kanpus-muted">
+                    {item.menu.tenant.name}
+                  </p>
                   {item.notes && (
                     <p className="text-xs italic text-kanpus-muted">
                       “{item.notes}”
@@ -339,9 +425,10 @@ export default function CheckoutPage() {
 
           <button
             type="submit"
-            className="w-full rounded-full bg-kanpus-yellow py-3 text-sm font-bold text-kanpus-navy shadow-sm transition hover:brightness-95 cursor-pointer"
+            disabled={isSubmitting}
+            className="w-full rounded-full bg-kanpus-yellow py-3 text-sm font-bold text-kanpus-navy shadow-sm transition hover:brightness-95 cursor-pointer disabled:cursor-not-allowed disabled:opacity-60"
           >
-            Konfirmasi & Buat Pesanan
+            {isSubmitting ? 'Memproses Pesanan...' : 'Konfirmasi & Buat Pesanan'}
           </button>
         </aside>
       </form>
