@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { Poppins, Geist_Mono } from 'next/font/google';
+import { AppProviders } from '@/context/AppProviders';
 import './globals.css';
 
 const poppins = Poppins({
@@ -25,7 +26,7 @@ export default function RootLayout({ children }: LayoutProps<'/'>) {
       className={`${poppins.variable} ${geistMono.variable} h-full antialiased`}
     >
       <body className="min-h-screen bg-kanpus-ice font-sans text-foreground antialiased">
-        {children}
+        <AppProviders>{children}</AppProviders>
       </body>
     </html>
   );
