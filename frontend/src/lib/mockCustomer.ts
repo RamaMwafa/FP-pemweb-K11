@@ -1,4 +1,5 @@
 import type { MenuItem, Tenant } from '@/types/customer';
+import type { MenuItemDto } from '@/types/api';
 
 export const MOCK_TENANTS: Tenant[]= [
     {
@@ -245,4 +246,42 @@ export const MOCK_MENUS: MenuItem[] = [
 
 export function formatRupiah(amount: number): string {
   return `Rp ${amount.toLocaleString('id-ID')}`;
+}
+
+export function toMenuItemDto(menu: MenuItem): MenuItemDto {
+  const categorySlug = menu.category.toLowerCase();
+
+  return {
+    id: menu.id,
+    tenantId: menu.tenantId,
+    categoryId: categorySlug,
+    name: menu.name,
+    description: menu.description || null,
+    price: menu.price,
+    stock: menu.stock,
+    isAvailable: menu.isAvailable,
+    imageUrl: menu.imageUrl || null,
+    category: {
+      id: categorySlug,
+      name: menu.category,
+      slug: categorySlug,
+    },
+    tags: menu.tags.map((tag) => {
+      const slug = tag.toLowerCase().replace(/\s+/g, '-');
+      return {
+        id: slug,
+        name: tag,
+        slug,
+      };
+    }),
+    tenant: {
+      id: menu.tenantId,
+      name: menu.tenantName,
+      boothCode: menu.tenantId,
+      isActive: true,
+      isOpen: menu.tenantIsOpen,
+    },
+    createdAt: '',
+    updatedAt: '',
+  };
 }

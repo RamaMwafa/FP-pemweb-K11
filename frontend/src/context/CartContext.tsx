@@ -1,119 +1,215 @@
-'use client'
+'use client';
 
 import {
-    createContext,
-    useContext,
-    useEffect,
-    useMemo,
-    useState,
-    type ReactNode,
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
 } from 'react';
+import type {
+  CartItemLocal,
+  CheckoutRequest,
+  FulfillmentMethod,
+  MenuItemDto,
+  PaymentMethod,
+  TenantSummaryDto,
+} from '@/types/api';
 
-export interface CartItem {
-    menuId: string;
-    name: string;
-    price: number;
-    imageUrl: string;
-    tenantId: string;
-    tenantName: string;
-    quantity: number;
-    note?: string;
+const CART_STORAGE_KEY = 'kanpus_cart_v1';
+
+export interface CartTenantGroup {
+  tenant: TenantSummaryDto;
+  items: CartItemLocal[];
+  subtotal: number;
+}
+
+interface BuildCheckoutInput {
+  fulfillmentMethod: FulfillmentMethod;
+  deliveryLocation?: string;
+  paymentMethod: PaymentMethod;
+  notes?: string;
 }
 
 interface CartContextValue {
-    items: CartItem[];
-    totalItems: number;
-    subtotal: number;
-    addItem: (item: CartItem) => void;
-    updateQuantity: (menuId: string, quantity: number, note?: string) => void;
-    removeItem: (menuId: string, note?: string) => void;
-    clearCart: () => void;
+  items: CartItemLocal[];
+  groupedByTenant: CartTenantGroup[];
+  totalItems: number;
+  totalAmount: number;
+  isMultiTenant: boolean;
+  hydrated: boolean;
+  addItem: (menu: MenuItemDto, quantity?: number, notes?: string) => void;
+  updateQuantity: (menuItemId: string, quantity: number) => void;
+  updateNotes: (menuItemId: string, notes: string) => void;
+  removeItem: (menuItemId: string) => void;
+  clearCart: () => void;
+  buildCheckoutRequest: (options: BuildCheckoutInput) => CheckoutRequest;
 }
 
 const CartContext = createContext<CartContextValue | undefined>(undefined);
-const STORAGE_KEY = 'kanpus_cart_v1';
-const getItemKey = (menuId: string, note?: string) => `${menuId}::${(note ?? '').trim().toLowerCase()}`;
+
+function readStoredCart(): CartItemLocal[] {
+  if (typeof window === 'undefined') {
+    return [];
+  }
+  try {
+    const raw = window.localStorage.getItem(CART_STORAGE_KEY);
+    if (!raw) {
+      return [];
+    }
+    const parsed = JSON.parse(raw) as unknown;
+    return Array.isArray(parsed) ? (parsed as CartItemLocal[]) : [];
+  } catch {
+    return [];
+  }
+}
 
 export function CartProvider({ children }: { children: ReactNode }) {
-  const [items, setItems] = useState<CartItem[]>([]);
-  const [hydrated, setHydrated] = useState(false);
+  const [items, setItems] = useState<CartItemLocal[]>([]);
+  const [hydrated, setHydrated] = useState<boolean>(false);
 
   useEffect(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) {
-        setItems(JSON.parse(saved) as CartItem[]);
+    let active = true;
+
+    async function hydrateCart() {
+      const stored = readStoredCart();
+      await Promise.resolve();
+      if (active) {
+        setItems(stored);
+        setHydrated(true);
       }
-    } catch {
-      // Abaikan jika localStorage tidak tersedia / rusak
-    } finally {
-      setHydrated(true);
     }
+
+    void hydrateCart();
+
+    return () => {
+      active = false;
+    };
   }, []);
 
   useEffect(() => {
-    if (!hydrated) return;
+    if (!hydrated || typeof window === 'undefined') {
+      return;
+    }
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
+      window.localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(items));
     } catch {
-      // Abaikan error quota
+      // Ignore storage quota errors
     }
   }, [items, hydrated]);
 
-  const addItem = (newItem: CartItem) => {
-    setItems((prev) => {
-      const key = getItemKey(newItem.menuId, newItem.note);
-      const existingIndex = prev.findIndex(
-        (item) => getItemKey(item.menuId, item.note) === key
-      );
-
-      if (existingIndex > -1) {
-        const updated = [...prev];
-        updated[existingIndex] = {
-          ...updated[existingIndex],
-          quantity: updated[existingIndex].quantity + newItem.quantity,
-        };
-        return updated;
+  const addItem = useCallback(
+    (menu: MenuItemDto, quantity = 1, notes?: string) => {
+      if (quantity < 1) {
+        return;
       }
 
-      return [...prev, { ...newItem, note: newItem.note?.trim() || '' }];
-    });
-  };
+      setItems((prev) => {
+        const existingIndex = prev.findIndex((entry) => entry.menu.id === menu.id);
+        if (existingIndex === -1) {
+          const cappedQty = menu.stock > 0 ? Math.min(quantity, menu.stock) : quantity;
+          return [...prev, { menu, quantity: cappedQty, notes }];
+        }
 
-  const updateQuantity = (menuId: string, quantity: number, note?: string) => {
-    const key = getItemKey(menuId, note);
+        return prev.map((entry, idx) => {
+          if (idx !== existingIndex) {
+            return entry;
+          }
+          const nextQty = entry.quantity + quantity;
+          const cappedQty = menu.stock > 0 ? Math.min(nextQty, menu.stock) : nextQty;
+          return {
+            ...entry,
+            menu,
+            quantity: cappedQty,
+            notes: notes !== undefined ? notes : entry.notes,
+          };
+        });
+      });
+    },
+    []
+  );
+
+  const updateQuantity = useCallback((menuItemId: string, quantity: number) => {
     if (quantity <= 0) {
-      setItems((prev) =>
-        prev.filter((item) => getItemKey(item.menuId, item.note) !== key)
-      );
+      setItems((prev) => prev.filter((entry) => entry.menu.id !== menuItemId));
       return;
     }
 
     setItems((prev) =>
-      prev.map((item) =>
-        getItemKey(item.menuId, item.note) === key
-          ? { ...item, quantity }
-          : item
+      prev.map((entry) => {
+        if (entry.menu.id !== menuItemId) {
+          return entry;
+        }
+        const cappedQty =
+          entry.menu.stock > 0 ? Math.min(quantity, entry.menu.stock) : quantity;
+        return { ...entry, quantity: cappedQty };
+      })
+    );
+  }, []);
+
+  const updateNotes = useCallback((menuItemId: string, notes: string) => {
+    setItems((prev) =>
+      prev.map((entry) =>
+        entry.menu.id === menuItemId ? { ...entry, notes } : entry
       )
     );
-  };
+  }, []);
 
-  const removeItem = (menuId: string, note?: string) => {
-    const key = getItemKey(menuId, note);
-    setItems((prev) =>
-      prev.filter((item) => getItemKey(item.menuId, item.note) !== key)
-    );
-  };
+  const removeItem = useCallback((menuItemId: string) => {
+    setItems((prev) => prev.filter((entry) => entry.menu.id !== menuItemId));
+  }, []);
 
-  const clearCart = () => setItems([]);
+  const clearCart = useCallback(() => {
+    setItems([]);
+  }, []);
+
+  const groupedByTenant = useMemo<CartTenantGroup[]>(() => {
+    const groups = new Map<string, CartTenantGroup>();
+    for (const entry of items) {
+      const existing = groups.get(entry.menu.tenantId);
+      const lineTotal = entry.menu.price * entry.quantity;
+      if (existing) {
+        existing.items.push(entry);
+        existing.subtotal += lineTotal;
+      } else {
+        groups.set(entry.menu.tenantId, {
+          tenant: entry.menu.tenant,
+          items: [entry],
+          subtotal: lineTotal,
+        });
+      }
+    }
+    return Array.from(groups.values());
+  }, [items]);
 
   const totalItems = useMemo(
-    () => items.reduce((sum, item) => sum + item.quantity, 0),
+    () => items.reduce((sum, entry) => sum + entry.quantity, 0),
     [items]
   );
 
-  const subtotal = useMemo(
-    () => items.reduce((sum, item) => sum + item.price * item.quantity, 0),
+  const totalAmount = useMemo(
+    () => items.reduce((sum, entry) => sum + entry.menu.price * entry.quantity, 0),
+    [items]
+  );
+
+  const isMultiTenant = groupedByTenant.length > 1;
+
+  const buildCheckoutRequest = useCallback(
+    (options: BuildCheckoutInput): CheckoutRequest => ({
+      items: items.map((entry) => ({
+        menuItemId: entry.menu.id,
+        quantity: entry.quantity,
+        ...(entry.notes?.trim() ? { notes: entry.notes.trim() } : {}),
+      })),
+      fulfillmentMethod: options.fulfillmentMethod,
+      ...(options.deliveryLocation?.trim()
+        ? { deliveryLocation: options.deliveryLocation.trim() }
+        : {}),
+      paymentMethod: options.paymentMethod,
+      ...(options.notes?.trim() ? { notes: options.notes.trim() } : {}),
+    }),
     [items]
   );
 
@@ -121,12 +217,17 @@ export function CartProvider({ children }: { children: ReactNode }) {
     <CartContext.Provider
       value={{
         items,
+        groupedByTenant,
         totalItems,
-        subtotal,
+        totalAmount,
+        isMultiTenant,
+        hydrated,
         addItem,
         updateQuantity,
+        updateNotes,
         removeItem,
         clearCart,
+        buildCheckoutRequest,
       }}
     >
       {children}
@@ -134,7 +235,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
   );
 }
 
-export function useCart() {
+export function useCart(): CartContextValue {
   const ctx = useContext(CartContext);
   if (!ctx) {
     throw new Error('useCart harus digunakan di dalam CartProvider');

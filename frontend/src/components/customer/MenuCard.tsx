@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { formatRupiah } from '@/lib/mockCustomer';
+import { formatRupiah, toMenuItemDto } from '@/lib/mockCustomer';
 import { useCart } from '@/context/CartContext';
 import type { MenuItem } from '@/types/customer';
 
@@ -20,16 +20,8 @@ export function MenuCard({ menu, onOrderClick }: MenuCardProps) {
     e.stopPropagation();
     if (!menu.isAvailable || !menu.tenantIsOpen || menu.stock <= 0) return;
 
-    addItem({
-      menuId: menu.id,
-      name: menu.name,
-      price: menu.price,
-      imageUrl: menu.imageUrl,
-      tenantId: menu.tenantId,
-      tenantName: menu.tenantName,
-      quantity: 1,
-      note: '',
-    });
+    addItem(toMenuItemDto(menu), 1);
+    onOrderClick?.(menu);
   };
 
   return (
