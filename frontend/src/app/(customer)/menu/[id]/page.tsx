@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { MenuCard } from '@/components/customer/MenuCard';
 import { MOCK_MENUS } from '@/lib/mockCustomer';
+import { useCart } from '@/context/CartContext';
 
 function formatRupiah(amount: number) {
     return new Intl.NumberFormat('id-ID', {
@@ -16,6 +17,7 @@ function formatRupiah(amount: number) {
 
 function MenuDetailContent() {
   const params = useParams<{ id: string }>();
+  const { addItem } = useCart();
   const menu = MOCK_MENUS.find((item) => item.id === params.id);
 
   const [quantity, setQuantity] = useState(1);
@@ -48,12 +50,21 @@ function MenuDetailContent() {
     (item) => item.tenantId === menu.tenantId && item.id !== menu.id
   ).slice(0, 2);
 
-  function handleAddToCart() {
-    if (!canOrder) return;
-    // Nanti di Branch 6 disambungkan ke CartContext
+  const handleAddToCart = () => {
+    if (!menu || !canOrder) return;
+    addItem({
+      menuId: menu.id,
+      name: menu.name,
+      price: menu.price,
+      imageUrl: menu.imageUrl,
+      tenantId: menu.tenantId,
+      tenantName: menu.tenantName,
+      quantity,
+      note: notes,
+    });
     setAddedFeedback(true);
     setTimeout(() => setAddedFeedback(false), 2000);
-  }
+  };
 
   return (
     <div className="space-y-10 pb-12">
