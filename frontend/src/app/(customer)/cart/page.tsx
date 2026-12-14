@@ -10,7 +10,7 @@ const formatRupiah = (amount: number) => new Intl.NumberFormat('id-ID', {
 }).format(amount);
 
 export default function CartPage() {
-  const { items, totalItems, subtotal, updateQuantity, removeItem, clearCart } =
+  const { items, totalItems, totalAmount, updateQuantity, removeItem, clearCart } =
     useCart();
 
   if (items.length === 0) {
@@ -64,15 +64,15 @@ export default function CartPage() {
         <section className="lg:col-span-2 space-y-3">
           {items.map((item) => (
             <div
-              key={`${item.menuId}-${item.note ?? ''}`}
+              key={item.menu.id}
               className="flex flex-col sm:flex-row sm:items-center gap-4 rounded-2xl bg-white p-4 shadow-sm border border-kanpus-sky/40"
             >
               {/* Foto Menu */}
               <div className="h-24 w-full sm:h-20 sm:w-20 shrink-0 overflow-hidden rounded-xl bg-kanpus-ice">
-                {item.imageUrl ? (
+                {item.menu.imageUrl ? (
                   <img
-                    src={item.imageUrl}
-                    alt={item.name}
+                    src={item.menu.imageUrl}
+                    alt={item.menu.name}
                     className="h-full w-full object-cover"
                   />
                 ) : (
@@ -85,20 +85,20 @@ export default function CartPage() {
               {/* Info Menu */}
               <div className="flex-1 min-w-0 space-y-1">
                 <p className="text-xs font-medium text-kanpus-blue">
-                  {item.tenantName}
+                  {item.menu.tenant.name}
                 </p>
                 <Link
-                  href={`/menu/${item.menuId}`}
+                  href={`/menu/${item.menu.id}`}
                   className="block truncate font-bold text-kanpus-navy hover:underline"
                 >
-                  {item.name}
+                  {item.menu.name}
                 </Link>
                 <p className="text-sm font-semibold text-kanpus-navy">
-                  {formatRupiah(item.price)}
+                  {formatRupiah(item.menu.price)}
                 </p>
-                {item.note && (
+                {item.notes && (
                   <p className="text-xs text-kanpus-muted">
-                    Catatan: <span className="italic">{item.note}</span>
+                    Catatan: <span className="italic">{item.notes}</span>
                   </p>
                 )}
               </div>
@@ -109,7 +109,7 @@ export default function CartPage() {
                   <button
                     type="button"
                     onClick={() =>
-                      updateQuantity(item.menuId, item.quantity - 1, item.note)
+                      updateQuantity(item.menu.id, item.quantity - 1)
                     }
                     aria-label="Kurangi jumlah"
                     className="px-3 py-1 text-sm font-bold text-kanpus-navy hover:text-kanpus-blue cursor-pointer"
@@ -122,7 +122,7 @@ export default function CartPage() {
                   <button
                     type="button"
                     onClick={() =>
-                      updateQuantity(item.menuId, item.quantity + 1, item.note)
+                      updateQuantity(item.menu.id, item.quantity + 1)
                     }
                     aria-label="Tambah jumlah"
                     className="px-3 py-1 text-sm font-bold text-kanpus-navy hover:text-kanpus-blue cursor-pointer"
@@ -133,7 +133,7 @@ export default function CartPage() {
 
                 <button
                   type="button"
-                  onClick={() => removeItem(item.menuId, item.note)}
+                  onClick={() => removeItem(item.menu.id)}
                   className="text-xs font-medium text-rose-500 hover:underline cursor-pointer"
                 >
                   Hapus
@@ -157,14 +157,14 @@ export default function CartPage() {
             <div className="flex justify-between text-kanpus-muted">
               <span>Subtotal</span>
               <span className="font-medium text-kanpus-navy">
-                {formatRupiah(subtotal)}
+                {formatRupiah(totalAmount)}
               </span>
             </div>
           </div>
 
           <div className="flex justify-between text-base font-bold text-kanpus-navy">
             <span>Total Bayar</span>
-            <span>{formatRupiah(subtotal)}</span>
+            <span>{formatRupiah(totalAmount)}</span>
           </div>
 
           <Link

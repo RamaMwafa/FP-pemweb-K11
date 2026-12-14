@@ -4,7 +4,7 @@ import { Suspense, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { MenuCard } from '@/components/customer/MenuCard';
-import { MOCK_MENUS } from '@/lib/mockCustomer';
+import { MOCK_MENUS, toMenuItemDto } from '@/lib/mockCustomer';
 import { useCart } from '@/context/CartContext';
 
 function formatRupiah(amount: number) {
@@ -52,16 +52,7 @@ function MenuDetailContent() {
 
   const handleAddToCart = () => {
     if (!menu || !canOrder) return;
-    addItem({
-      menuId: menu.id,
-      name: menu.name,
-      price: menu.price,
-      imageUrl: menu.imageUrl,
-      tenantId: menu.tenantId,
-      tenantName: menu.tenantName,
-      quantity,
-      note: notes,
-    });
+    addItem(toMenuItemDto(menu), quantity, notes.trim() || undefined);
     setAddedFeedback(true);
     setTimeout(() => setAddedFeedback(false), 2000);
   };

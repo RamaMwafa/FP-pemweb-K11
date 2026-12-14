@@ -36,4 +36,6 @@ export const env = {
   DATABASE_URL: process.env.DATABASE_URL,
   DIRECT_URL: process.env.DIRECT_URL,
   BCRYPT_SALT_ROUNDS: parseSaltRounds(process.env.BCRYPT_SALT_ROUNDS, 12),
+  JWT_SECRET: process.env.JWT_SECRET?.trim() ?? '',
+  JWT_EXPIRES_IN: process.env.JWT_EXPIRES_IN?.trim() || '7d',
 } as const;
