@@ -1,40 +1,37 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import AuthCard from '@/components/customer/AuthCard';
 import { ErrorBanner } from '@/components/ui/StateViews';
-
-type RegisterRole = 'CUSTOMER' | 'TENANT';
+import { useAuth } from '@/context/AuthContext';
+import { ApiError, getHomePathForRole } from '@/lib/api';
 
 export default function RegisterPage() {
-    const [role, setRole] = useState<RegisterRole>('CUSTOMER');
-    const [fullName, setFullName] = useState('');
-    const [username, setUsername] = useState('');
-    const [email, setEmail] = useState('');
-    const [phone, setPhone] = useState('');
-    const [password, setPassword] = useState('');
-    const [confirmPassword, setConfirmPassword] = useState('');
-    const [tenantName, setTenantName] = useState('');
-    const [tenantDescription, setTenantDescription] = useState('');
-    const [error, setError] = useState<string | null>(null);
-    const [successMsg, setSuccessMsg] = useState<string | null>(null);
-    const [isSubmitting, setIsSubmitting] = useState(false);
-    const inputClass =
-        'w-full rounded-md bg-[#E5E5E5] px-4 py-2.5 text-sm text-gray-900 placeholder:text-gray-500 focus:outline-none focus:ring-2 focus:ring-kanpus-blue';
+  const router = useRouter();
+  const { register, user, isAuthenticated, loading } = useAuth();
 
-    function handleRoleChange(nextRole: RegisterRole) {
-        setRole(nextRole);
-        setError(null);
-        setSuccessMsg(null);
+  const [fullName, setFullName] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const inputClass =
+    'w-full rounded-md bg-[#E5E5E5] px-4 py-2.5 text-sm text-gray-900 placeholder:text-gray-500 focus:outline-none focus:ring-2 focus:ring-kanpus-blue';
+
+  useEffect(() => {
+    if (!loading && isAuthenticated && user) {
+      router.replace(getHomePathForRole(user.role));
     }
+  }, [loading, isAuthenticated, user, router]);
 
-    async function handleSubmit(e: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setError(null);
-    setSuccessMsg(null);
 
-    if (!fullName.trim() || !username.trim() || !email.trim() || !password) {
+    if (!fullName.trim() || !email.trim() || !password) {
       setError('Semua kolom wajib diisi.');
       return;
     }
@@ -49,43 +46,20 @@ export default function RegisterPage() {
       return;
     }
 
-    if (role === 'TENANT') {
-      if (!phone.trim() || !tenantName.trim() || !tenantDescription.trim()) {
-        setError('Data stan (No. HP/WA, Nama Tenant, dan Deskripsi) wajib diisi.');
-        return;
-      }
-    }
-
     setIsSubmitting(true);
     try {
-      const payload =
-        role === 'CUSTOMER'
-          ? {
-              role,
-              fullName: fullName.trim(),
-              username: username.trim(),
-              email: email.trim(),
-              password,
-            }
-          : {
-              role,
-              fullName: fullName.trim(),
-              username: username.trim(),
-              email: email.trim(),
-              phone: phone.trim(),
-              password,
-              tenantName: tenantName.trim(),
-              tenantDescription: tenantDescription.trim(),
-            };
-
-      console.log('Register payload:', payload);
-      setSuccessMsg(
-        role === 'TENANT'
-          ? 'Pendaftaran stan diterima (mode UI). Akun akan aktif setelah disetujui Admin Kantin.'
-          : 'Pendaftaran berhasil (mode UI sementara).'
+      await register({
+        name: fullName.trim(),
+        email: email.trim(),
+        password,
+      });
+      router.push('/');
+    } catch (err) {
+      setError(
+        err instanceof ApiError
+          ? err.message
+          : 'Gagal mendaftar. Silakan coba lagi.'
       );
-    } catch {
-      setError('Gagal mendaftar. Silakan coba lagi.');
     } finally {
       setIsSubmitting(false);
     }
@@ -93,55 +67,20 @@ export default function RegisterPage() {
 
   return (
     <AuthCard maxWidth="sm">
-      {/* Tab Pill Peran */}
-      <div className="mb-4 grid grid-cols-2 rounded-full bg-kanpus-ice p-1 border border-kanpus-sky/60">
-        <button
-          type="button"
-          onClick={() => handleRoleChange('CUSTOMER')}
-          className={`rounded-full py-1.5 text-xs font-semibold transition cursor-pointer ${
-            role === 'CUSTOMER'
-              ? 'bg-kanpus-yellow text-kanpus-navy shadow-sm'
-              : 'text-kanpus-muted hover:text-kanpus-navy'
-          }`}
-        >
-          Pelanggan
-        </button>
-        <button
-          type="button"
-          onClick={() => handleRoleChange('TENANT')}
-          className={`rounded-full py-1.5 text-xs font-semibold transition cursor-pointer ${
-            role === 'TENANT'
-              ? 'bg-kanpus-yellow text-kanpus-navy shadow-sm'
-              : 'text-kanpus-muted hover:text-kanpus-navy'
-          }`}
-        >
-          Pemilik Stan
-        </button>
-      </div>
-
       <form onSubmit={handleSubmit} className="space-y-3">
         {error && <ErrorBanner message={error} />}
-        {successMsg && (
-          <div className="rounded-lg bg-green-50 border border-green-200 px-3 py-2 text-xs text-green-700">
-            {successMsg}
-          </div>
-        )}
+
+        <p className="rounded-lg bg-kanpus-ice border border-kanpus-sky px-3 py-2 text-xs text-kanpus-navy">
+          Pendaftaran publik membuat akun Pelanggan. Akun Pemilik Stan didaftarkan oleh Admin Kantin.
+        </p>
 
         <input
           type="text"
-          aria-label={role === 'CUSTOMER' ? 'Nama Lengkap' : 'Nama Pemilik'}
+          aria-label="Nama Lengkap"
           value={fullName}
           onChange={(e) => setFullName(e.target.value)}
-          placeholder={role === 'CUSTOMER' ? 'Nama Lengkap' : 'Nama Pemilik'}
-          className={inputClass}
-        />
-
-        <input
-          type="text"
-          aria-label="Username"
-          value={username}
-          onChange={(e) => setUsername(e.target.value)}
-          placeholder="Username"
+          placeholder="Nama Lengkap"
+          autoComplete="name"
           className={inputClass}
         />
 
@@ -151,19 +90,9 @@ export default function RegisterPage() {
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           placeholder="Email"
+          autoComplete="email"
           className={inputClass}
         />
-
-        {role === 'TENANT' && (
-          <input
-            type="tel"
-            aria-label="No. HP / WhatsApp"
-            value={phone}
-            onChange={(e) => setPhone(e.target.value)}
-            placeholder="No. HP / WhatsApp"
-            className={inputClass}
-          />
-        )}
 
         <input
           type="password"
@@ -171,6 +100,7 @@ export default function RegisterPage() {
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           placeholder="Password (min. 8 karakter)"
+          autoComplete="new-password"
           className={inputClass}
         />
 
@@ -180,34 +110,9 @@ export default function RegisterPage() {
           value={confirmPassword}
           onChange={(e) => setConfirmPassword(e.target.value)}
           placeholder="Konfirmasi Password"
+          autoComplete="new-password"
           className={inputClass}
         />
-
-        {role === 'TENANT' && (
-          <div className="space-y-3 pt-2 border-t border-gray-200">
-            <input
-              type="text"
-              aria-label="Nama Tenant"
-              value={tenantName}
-              onChange={(e) => setTenantName(e.target.value)}
-              placeholder="Nama Tenant / Stan"
-              className={inputClass}
-            />
-
-            <textarea
-              rows={2}
-              aria-label="Deskripsi Singkat Stan"
-              value={tenantDescription}
-              onChange={(e) => setTenantDescription(e.target.value)}
-              placeholder="Deskripsi singkat stan..."
-              className={inputClass}
-            />
-
-            <p className="rounded-lg bg-kanpus-ice border border-kanpus-sky px-3 py-2 text-xs text-kanpus-navy">
-              Akun akan aktif setelah disetujui Admin Kantin.
-            </p>
-          </div>
-        )}
 
         <button
           type="submit"

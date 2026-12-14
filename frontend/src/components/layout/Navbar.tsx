@@ -1,18 +1,29 @@
 'use client';
 
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { Suspense, useState } from 'react';
-import { MobileDrawer } from './MobileDrawer';
+import { useAuth } from '@/context/AuthContext';
 import { useCart } from '@/context/CartContext';
+import { MobileDrawer } from './MobileDrawer';
 
 interface NavbarProps {
-    cartCount?: number;
+  cartCount?: number;
 }
 
 export function Navbar({ cartCount = 0 }: NavbarProps) {
+  const router = useRouter();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const { totalItems } = useCart();
+  const { user, isAuthenticated, logout } = useAuth();
   const badgeCount = totalItems > 0 ? totalItems : cartCount;
+
+  const panelLink =
+    user?.role === 'ADMIN'
+      ? { href: '/admin', label: 'Panel Admin' }
+      : user?.role === 'TENANT'
+        ? { href: '/tenant', label: 'Panel Tenant' }
+        : null;
 
   return (
     <>
@@ -31,15 +42,24 @@ export function Navbar({ cartCount = 0 }: NavbarProps) {
             </button>
 
             <Link href="/" className="flex items-center overflow-hidden">
-                <img
-                    src="/images/2.png"
-                    alt="logo kanpus ITS"
-                    className="h-32 w-auto -my-4 object-contain"
-                />
+              <img
+                src="/images/2.png"
+                alt="logo kanpus ITS"
+                className="h-32 w-auto -my-4 object-contain"
+              />
             </Link>
           </div>
 
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-3 sm:gap-4">
+            {panelLink && (
+              <Link
+                href={panelLink.href}
+                className="hidden sm:inline-flex items-center rounded-full bg-kanpus-yellow px-3 py-1 text-xs font-bold text-kanpus-navy transition hover:brightness-95"
+              >
+                {panelLink.label}
+              </Link>
+            )}
+
             <Link
               href="/cart"
               aria-label="Keranjang Belanja"
@@ -55,22 +75,40 @@ export function Navbar({ cartCount = 0 }: NavbarProps) {
               )}
             </Link>
 
-            <Link
-              href="/login"
-              aria-label="Profil"
-              className="flex h-10 w-10 items-center justify-center rounded-full bg-white text-kanpus-muted transition hover:opacity-90"
-            >
-              <svg className="h-7 w-7" viewBox="0 0 24 24" fill="currentColor">
-                <path fillRule="evenodd" d="M7.5 6a4.5 4.5 0 1 1 9 0 4.5 4.5 0 0 1-9 0ZM3.751 20.105a8.25 8.25 0 0 1 16.498 0 .75.75 0 0 1-.437.695A18.683 18.683 0 0 1 12 22.5c-2.786 0-5.433-.608-7.812-1.7a.75.75 0 0 1-.437-.695Z" clipRule="evenodd" />
-              </svg>
-            </Link>
+            {isAuthenticated && user ? (
+              <div className="flex items-center gap-2.5">
+                <span className="hidden sm:inline text-sm font-semibold text-white">
+                  {user.name}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    logout();
+                    router.push('/login');
+                  }}
+                  className="rounded-full border border-white/30 bg-white/10 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-white/20 cursor-pointer"
+                >
+                  Keluar
+                </button>
+              </div>
+            ) : (
+              <Link
+                href="/login"
+                aria-label="Profil"
+                className="flex h-10 w-10 items-center justify-center rounded-full bg-white text-kanpus-muted transition hover:opacity-90"
+              >
+                <svg className="h-7 w-7" viewBox="0 0 24 24" fill="currentColor">
+                  <path fillRule="evenodd" d="M7.5 6a4.5 4.5 0 1 1 9 0 4.5 4.5 0 0 1-9 0ZM3.751 20.105a8.25 8.25 0 0 1 16.498 0 .75.75 0 0 1-.437.695A18.683 18.683 0 0 1 12 22.5c-2.786 0-5.433-.608-7.812-1.7a.75.75 0 0 1-.437-.695Z" clipRule="evenodd" />
+                </svg>
+              </Link>
+            )}
           </div>
         </div>
       </header>
 
-    <Suspense fallback={null}>
-      <MobileDrawer isOpen={drawerOpen} onClose={() => setDrawerOpen(false)} />
-    </Suspense>
+      <Suspense fallback={null}>
+        <MobileDrawer isOpen={drawerOpen} onClose={() => setDrawerOpen(false)} />
+      </Suspense>
     </>
   );
 }

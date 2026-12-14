@@ -1,11 +1,18 @@
 import type {
+  AdminDashboardSummary,
   AuthResponse,
   AuthUser,
   CancelOrderRequest,
+  CategoryDto,
   CheckoutRequest,
   CheckoutResponse,
+  CreateLookupRequest,
+  CreateMenuItemRequest,
+  CreateTenantRequest,
   FulfillmentMethod,
   LoginRequest,
+  MenuItemDto,
+  MenuListParams,
   OrderDto,
   OrderListParams,
   OrderStatus,
@@ -13,6 +20,17 @@ import type {
   RateOrderRequest,
   RegisterRequest,
   RejectOrderRequest,
+  Role,
+  TagDto,
+  TenantDashboardSummary,
+  TenantDto,
+  TenantListParams,
+  UpdateMenuItemRequest,
+  UpdateTenantRequest,
+  UpdateTenantStallStatusRequest,
+  UpdateUserRequest,
+  UserDto,
+  UserListParams,
 } from '@/types/api';
 
 export const API_BASE_URL =
@@ -244,5 +262,161 @@ export const ordersApi = {
     });
   },
 };
+
+export interface DashboardFilterParams {
+  status?: OrderStatus;
+  tenantId?: string;
+  startDate?: string;
+  endDate?: string;
+}
+
+export interface DeleteMenuResponse {
+  deleted: boolean;
+  softDisabled: boolean;
+  message: string;
+  item?: MenuItemDto;
+}
+
+export const categoriesApi = {
+  list(): Promise<CategoryDto[]> {
+    return apiFetch<CategoryDto[]>('/categories', { skipAuth: true });
+  },
+  create(payload: CreateLookupRequest): Promise<CategoryDto> {
+    return apiFetch<CategoryDto>('/categories', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+};
+
+export const tagsApi = {
+  list(): Promise<TagDto[]> {
+    return apiFetch<TagDto[]>('/tags', { skipAuth: true });
+  },
+  create(payload: CreateLookupRequest): Promise<TagDto> {
+    return apiFetch<TagDto>('/tags', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+};
+
+export const tenantsApi = {
+  list(params: TenantListParams = {}): Promise<PaginatedResponse<TenantDto>> {
+    const qs = buildQueryString(
+      params as Record<string, string | number | boolean | null | undefined>
+    );
+    return apiFetch<PaginatedResponse<TenantDto>>(`/tenants${qs}`, {
+      skipAuth: true,
+    });
+  },
+  getById(tenantId: string): Promise<TenantDto> {
+    return apiFetch<TenantDto>(`/tenants/${tenantId}`, { skipAuth: true });
+  },
+  getMe(): Promise<TenantDto> {
+    return apiFetch<TenantDto>('/tenants/me');
+  },
+  updateMe(
+    payload: Pick<UpdateTenantRequest, 'name' | 'description' | 'imageUrl' | 'isOpen'>
+  ): Promise<TenantDto> {
+    return apiFetch<TenantDto>('/tenants/me', {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+  },
+  updateMyStatus(payload: UpdateTenantStallStatusRequest): Promise<TenantDto> {
+    return apiFetch<TenantDto>('/tenants/me/status', {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+  },
+  create(payload: CreateTenantRequest): Promise<TenantDto> {
+    return apiFetch<TenantDto>('/tenants', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+  updateByAdmin(tenantId: string, payload: UpdateTenantRequest): Promise<TenantDto> {
+    return apiFetch<TenantDto>(`/tenants/${tenantId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+  },
+};
+
+export const menusApi = {
+  list(params: MenuListParams = {}): Promise<PaginatedResponse<MenuItemDto>> {
+    const qs = buildQueryString(
+      params as Record<string, string | number | boolean | null | undefined>
+    );
+    return apiFetch<PaginatedResponse<MenuItemDto>>(`/menus${qs}`, {
+      skipAuth: true,
+    });
+  },
+  getById(menuId: string): Promise<MenuItemDto> {
+    return apiFetch<MenuItemDto>(`/menus/${menuId}`, { skipAuth: true });
+  },
+  create(payload: CreateMenuItemRequest): Promise<MenuItemDto> {
+    return apiFetch<MenuItemDto>('/menus', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+  update(menuId: string, payload: UpdateMenuItemRequest): Promise<MenuItemDto> {
+    return apiFetch<MenuItemDto>(`/menus/${menuId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+  },
+  remove(menuId: string): Promise<DeleteMenuResponse> {
+    return apiFetch<DeleteMenuResponse>(`/menus/${menuId}`, {
+      method: 'DELETE',
+    });
+  },
+};
+
+export const usersApi = {
+  list(params: UserListParams = {}): Promise<PaginatedResponse<UserDto>> {
+    const qs = buildQueryString(
+      params as Record<string, string | number | boolean | null | undefined>
+    );
+    return apiFetch<PaginatedResponse<UserDto>>(`/users${qs}`);
+  },
+  getById(userId: string): Promise<UserDto> {
+    return apiFetch<UserDto>(`/users/${userId}`);
+  },
+  update(userId: string, payload: UpdateUserRequest): Promise<UserDto> {
+    return apiFetch<UserDto>(`/users/${userId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+  },
+};
+
+export const dashboardApi = {
+  tenant(params: DashboardFilterParams = {}): Promise<TenantDashboardSummary> {
+    const qs = buildQueryString(
+      params as Record<string, string | number | boolean | null | undefined>
+    );
+    return apiFetch<TenantDashboardSummary>(`/dashboard/tenant${qs}`);
+  },
+  admin(params: DashboardFilterParams = {}): Promise<AdminDashboardSummary> {
+    const qs = buildQueryString(
+      params as Record<string, string | number | boolean | null | undefined>
+    );
+    return apiFetch<AdminDashboardSummary>(`/dashboard/admin${qs}`);
+  },
+};
+
+export function getHomePathForRole(role: Role): string {
+  switch (role) {
+    case 'ADMIN':
+      return '/admin';
+    case 'TENANT':
+      return '/tenant';
+    default:
+      return '/';
+  }
+}
 
 export type { FulfillmentMethod };

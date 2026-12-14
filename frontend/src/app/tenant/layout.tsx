@@ -2,8 +2,11 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import type { ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Navbar } from '@/components/layout/Navbar';
+import { ErrorBanner, LoadingState } from '@/components/ui/StateViews';
+import { useAuth } from '@/context/AuthContext';
+import { tenantsApi } from '@/lib/api';
 
 const TENANT_NAV_ITEMS = [
   { href: '/tenant', label: 'Dashboard Stand' },
@@ -14,6 +17,81 @@ const TENANT_NAV_ITEMS = [
 
 export default function TenantLayout({ children }: { children: ReactNode }) {
   const pathname = usePathname();
+  const { user, isAuthenticated, loading } = useAuth();
+  const [tenantHeader, setTenantHeader] = useState<{
+    name: string;
+    boothCode: string;
+  } | null>(null);
+
+  useEffect(() => {
+    if (loading || !isAuthenticated || user?.role !== 'TENANT' || !user.tenantId) {
+      return;
+    }
+
+    let active = true;
+
+    async function fetchTenantHeader() {
+      try {
+        const tenant = await tenantsApi.getMe();
+        if (active) {
+          setTenantHeader({ name: tenant.name, boothCode: tenant.boothCode });
+        }
+      } catch {
+        // Fallback ke nama user jika header stan gagal dimuat
+      }
+    }
+
+    void fetchTenantHeader();
+
+    return () => {
+      active = false;
+    };
+  }, [loading, isAuthenticated, user]);
+
+  const headerTitle = tenantHeader
+    ? `${tenantHeader.name} (${tenantHeader.boothCode})`
+    : (user?.name ?? 'Stan Saya');
+
+  let content: ReactNode;
+  if (loading) {
+    content = <LoadingState label="Memeriksa sesi akun..." />;
+  } else if (!isAuthenticated || !user) {
+    content = (
+      <div className="space-y-4">
+        <ErrorBanner message="Silakan login dengan akun Pemilik Stan untuk mengakses Panel Tenant." />
+        <Link
+          href="/login"
+          className="inline-flex rounded-lg bg-kanpus-blue px-4 py-2 text-sm font-semibold text-white hover:bg-kanpus-navy"
+        >
+          Ke Halaman Login →
+        </Link>
+      </div>
+    );
+  } else if (user.role !== 'TENANT' || !user.tenantId) {
+    content = (
+      <div className="space-y-4">
+        <ErrorBanner message="Akses ditolak. Halaman ini khusus untuk akun Pemilik Stan (TENANT)." />
+        <div className="flex flex-wrap gap-2">
+          <Link
+            href="/"
+            className="inline-flex rounded-lg bg-kanpus-blue px-4 py-2 text-sm font-semibold text-white hover:bg-kanpus-navy"
+          >
+            ← Kembali ke Beranda
+          </Link>
+          {user.role === 'ADMIN' && (
+            <Link
+              href="/admin"
+              className="inline-flex rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100"
+            >
+              Ke Panel Admin →
+            </Link>
+          )}
+        </div>
+      </div>
+    );
+  } else {
+    content = children;
+  }
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900">
@@ -26,7 +104,7 @@ export default function TenantLayout({ children }: { children: ReactNode }) {
               PANEL TENANT
             </span>
             <span className="text-sm font-semibold text-slate-700">
-              Warung Bu Susi (K-01)
+              {headerTitle}
             </span>
           </div>
 
@@ -48,16 +126,16 @@ export default function TenantLayout({ children }: { children: ReactNode }) {
               );
             })}
             <Link
-              href="/admin"
+              href="/"
               className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-500 hover:bg-slate-100 hover:text-slate-800"
             >
-              Ke Panel Admin →
+              ← Ke Beranda
             </Link>
           </nav>
         </div>
       </div>
 
-      <main className="mx-auto max-w-6xl px-4 py-6">{children}</main>
+      <main className="mx-auto max-w-6xl px-4 py-6">{content}</main>
     </div>
   );
 }
