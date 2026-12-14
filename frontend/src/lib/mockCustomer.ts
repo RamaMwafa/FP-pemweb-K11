@@ -8,7 +8,7 @@ export const MOCK_TENANTS: Tenant[]= [
         rating: 4.8,
         reviewCount: 340,
         isOpen: true,
-        imageUrl:'https://unsplash.com/photos/close-up-of-a-cutting-a-fillet-steak-food-photography-recipe-idea-zdXDWA6Py2k',
+        imageUrl: 'https://lh3.googleusercontent.com/gps-cs-s/ANWiy9RiVhq6JgKZvJL69Z5Ys2labpBJasWRK0pNt3ofIb_7LduewIqD0h4-jhZezaR8dpNl2cMh3zarodL4XBZmzSLT7EvwGvjDwwOm-cCvKvsiWDwpk8-CtvruyqWdx6z5BlNGDoFMMtfGjklt=s1360-w1360-h1020-rw',
     },
     {
         id: 'jus-buah',
@@ -17,7 +17,7 @@ export const MOCK_TENANTS: Tenant[]= [
         rating: 4.7,
         reviewCount: 215,
         isOpen: true,
-        imageUrl:'https://unsplash.com/photos/fresh-fruit-and-vegetable-juice-breakfast-U4QkDQW84sg',       
+        imageUrl: 'https://i.gojekapi.com/darkroom/gofood-indonesia/v2/images/uploads/0604f5c1-a927-444c-9f64-13fda150a35d_Go-Biz_20220605_111300.jpeg',       
     },
     {
         id: 'roti-kanpus',
@@ -26,7 +26,7 @@ export const MOCK_TENANTS: Tenant[]= [
         rating: 4.7,
         reviewCount: 200,
         isOpen: false,
-        imageUrl:'https://unsplash.com/photos/brown-bread-on-brown-wicker-basket-N4gtuEZ5gWc',       
+        imageUrl:'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTv9z1qDJimi7yQzalTJJKLWkQDdCQtEqRKlMjSnHwrjWtjqDQMKDlc5jd2&s=10',       
     },
     {
         id: 'pipylala',
@@ -35,7 +35,7 @@ export const MOCK_TENANTS: Tenant[]= [
         rating: 4.6,
         reviewCount: 180,
         isOpen: true,
-        imageUrl:'https://unsplash.com/photos/sliced-bananas-on-a-banana-leaf-in-a-serving-dish-2OW_ZYpa5hg',       
+        imageUrl:'https://i.gojekapi.com/darkroom/gofood-indonesia/v2/images/uploads/cc33c138-c458-48de-b339-18ddfbf07ab3_Go-Biz_20190226_073108.jpeg',       
     },
     {
         id: 'warung-nasi-madura',
@@ -44,7 +44,7 @@ export const MOCK_TENANTS: Tenant[]= [
         rating: 4.5,
         reviewCount: 190,
         isOpen: false,
-        imageUrl:'https://unsplash.com/photos/two-plates-of-food-on-a-wooden-table-m7zI1L9m39w',       
+        imageUrl:'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcROkU07zMdX8jtk7-2WvL0GQyPTry65wDAOsDvEdA9PIouZOJGhgtnwCkAU&s=10',       
     },
 ];
 
