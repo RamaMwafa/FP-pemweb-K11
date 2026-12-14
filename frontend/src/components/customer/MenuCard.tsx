@@ -1,7 +1,8 @@
 'use client';
 
 import Link from 'next/link';
-import { formatRupiah } from '@/lib/mockCustomer';
+import { formatRupiah, toMenuItemDto } from '@/lib/mockCustomer';
+import { useCart } from '@/context/CartContext';
 import type { MenuItem } from '@/types/customer';
 
 interface MenuCardProps {
@@ -12,6 +13,16 @@ interface MenuCardProps {
 export function MenuCard({ menu, onOrderClick }: MenuCardProps) {
   const isDisabled = !menu.isAvailable || !menu.tenantIsOpen || menu.stock <= 0;
   const hasImage = menu.imageUrl.trim().length > 0;
+  const { addItem } = useCart();
+
+  const handleOrder = (e: React.MouseEvent<HTMLButtonElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!menu.isAvailable || !menu.tenantIsOpen || menu.stock <= 0) return;
+
+    addItem(toMenuItemDto(menu), 1);
+    onOrderClick?.(menu);
+  };
 
   return (
     <div
@@ -60,11 +71,11 @@ export function MenuCard({ menu, onOrderClick }: MenuCardProps) {
         <button
           type="button"
           disabled={isDisabled}
-          onClick={() => onOrderClick?.(menu)}
+          onClick={handleOrder}
           className={`rounded-full px-3.5 py-1 text-xs font-bold transition ${
             isDisabled
               ? 'cursor-not-allowed bg-slate-200 text-slate-500'
-              : 'bg-kanpus-yellow text-foreground hover:brightness-95'
+              : 'cursor-pointer bg-kanpus-yellow text-foreground hover:opacity-75 active:scale-95'
           }`}
         >
           {isDisabled ? 'Tidak Tersedia' : '+ Pesan'}
