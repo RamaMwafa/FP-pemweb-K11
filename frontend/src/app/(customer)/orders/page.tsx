@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
+import { ErrorBanner } from '@/components/ui/StateViews';
 import { ApiError, ordersApi } from '@/lib/api';
 import type { OrderDto, OrderStatus } from '@/types/api';
 
@@ -72,6 +73,7 @@ export default function OrdersPage() {
   >('all');
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState('');
+  const [actionError, setActionError] = useState<string | null>(null);
   const [actionLoadingId, setActionLoadingId] = useState<string | null>(null);
 
   // State untuk form rating inline
@@ -83,6 +85,7 @@ export default function OrdersPage() {
     try {
       setIsLoading(true);
       setError('');
+      setActionError(null);
       const res = await ordersApi.list({
         limit: 50,
         sortBy: 'createdAt',
@@ -151,11 +154,14 @@ export default function OrdersPage() {
 
   const handlePayQris = async (orderId: string) => {
     try {
+      setActionError(null);
       setActionLoadingId(orderId);
       const { order } = await ordersApi.payQris(orderId);
       updateOrderInState(order);
     } catch (err) {
-      alert(err instanceof ApiError ? err.message : 'Gagal memproses QRIS.');
+      setActionError(
+        err instanceof ApiError ? err.message : 'Gagal memproses QRIS.'
+      );
     } finally {
       setActionLoadingId(null);
     }
@@ -163,13 +169,14 @@ export default function OrdersPage() {
 
   const handleCancelOrder = async (orderId: string) => {
     try {
+      setActionError(null);
       setActionLoadingId(orderId);
       const { order } = await ordersApi.cancel(orderId, {
         reason: 'Dibatalkan oleh pelanggan',
       });
       updateOrderInState(order);
     } catch (err) {
-      alert(
+      setActionError(
         err instanceof ApiError ? err.message : 'Gagal membatalkan pesanan.'
       );
     } finally {
@@ -179,6 +186,7 @@ export default function OrdersPage() {
 
   const handleSubmitRating = async (orderId: string) => {
     try {
+      setActionError(null);
       setActionLoadingId(orderId);
       const { order } = await ordersApi.rate(orderId, {
         rating: ratingValue,
@@ -191,7 +199,9 @@ export default function OrdersPage() {
       setReviewComment('');
       setRatingValue(5);
     } catch (err) {
-      alert(err instanceof ApiError ? err.message : 'Gagal mengirim ulasan.');
+      setActionError(
+        err instanceof ApiError ? err.message : 'Gagal mengirim ulasan.'
+      );
     } finally {
       setActionLoadingId(null);
     }
@@ -246,6 +256,10 @@ export default function OrdersPage() {
           </button>
         ))}
       </div>
+
+      {actionError && (
+        <ErrorBanner message={actionError} onRetry={() => setActionError(null)} />
+      )}
 
       {/* Konten */}
       {isLoading ? (

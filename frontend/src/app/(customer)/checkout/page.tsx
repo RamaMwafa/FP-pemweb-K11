@@ -18,7 +18,7 @@ const formatRupiah = (amount: number) =>
   }).format(amount);
 
 export default function CheckoutPage() {
-  const { items, totalAmount, clearCart } = useCart();
+  const { items, totalAmount, isMultiTenant, clearCart } = useCart();
 
   const [fulfillmentMethod, setFulfillmentMethod] =
     useState<FulfillmentMethod>('SELF_PICKUP');
@@ -26,9 +26,13 @@ export default function CheckoutPage() {
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('QRIS');
   const [notes, setNotes] = useState('');
   const [error, setError] = useState('');
+  const [needsLogin, setNeedsLogin] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isPaying, setIsPaying] = useState(false);
   const [receipt, setReceipt] = useState<CheckoutResponse | null>(null);
+
+  const cashAllowed = !isMultiTenant && fulfillmentMethod === 'SELF_PICKUP';
+  const effectivePaymentMethod: PaymentMethod = cashAllowed ? paymentMethod : 'QRIS';
 
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -41,6 +45,7 @@ export default function CheckoutPage() {
     try {
       setIsSubmitting(true);
       setError('');
+      setNeedsLogin(false);
 
       const response = await ordersApi.checkout({
         items: items.map((item) => ({
@@ -52,7 +57,7 @@ export default function CheckoutPage() {
         ...(fulfillmentMethod === 'DELIVERY'
           ? { deliveryLocation: deliveryLocation.trim() }
           : {}),
-        paymentMethod,
+        paymentMethod: effectivePaymentMethod,
         ...(notes.trim() ? { notes: notes.trim() } : {}),
       });
 
@@ -61,6 +66,7 @@ export default function CheckoutPage() {
     } catch (err) {
       if (err instanceof ApiError) {
         if (err.status === 401) {
+          setNeedsLogin(true);
           setError('Sesi login belum aktif. Silakan login terlebih dahulu.');
         } else {
           setError(err.message);
@@ -259,9 +265,17 @@ export default function CheckoutPage() {
       </section>
 
       {error && (
-        <p className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-medium text-rose-600">
-          {error}
-        </p>
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-medium text-rose-600">
+          <span>{error}</span>
+          {needsLogin && (
+            <Link
+              href="/login"
+              className="rounded-full bg-kanpus-blue px-4 py-1.5 text-xs font-bold text-white hover:bg-kanpus-navy"
+            >
+              Login Sekarang →
+            </Link>
+          )}
+        </div>
       )}
 
       <form
@@ -292,7 +306,12 @@ export default function CheckoutPage() {
                 <button
                   key={option.value}
                   type="button"
-                  onClick={() => setFulfillmentMethod(option.value)}
+                  onClick={() => {
+                    setFulfillmentMethod(option.value);
+                    if (option.value === 'DELIVERY') {
+                      setPaymentMethod('QRIS');
+                    }
+                  }}
                   className={`rounded-xl border p-4 text-left transition cursor-pointer ${
                     fulfillmentMethod === option.value
                       ? 'border-kanpus-blue bg-kanpus-ice/70'
@@ -363,26 +382,38 @@ export default function CheckoutPage() {
                   title: 'Tunai di Kasir',
                   desc: 'Bayar tunai langsung ke penjual',
                 },
-              ].map((method) => (
-                <button
-                  key={method.value}
-                  type="button"
-                  onClick={() => setPaymentMethod(method.value)}
-                  className={`rounded-xl border p-4 text-left transition cursor-pointer ${
-                    paymentMethod === method.value
-                      ? 'border-kanpus-blue bg-kanpus-ice/70'
-                      : 'border-kanpus-sky/40 bg-white hover:bg-slate-50'
-                  }`}
-                >
-                  <p className="text-sm font-bold text-kanpus-navy">
-                    {method.title}
-                  </p>
-                  <p className="mt-0.5 text-xs text-kanpus-muted">
-                    {method.desc}
-                  </p>
-                </button>
-              ))}
+              ].map((method) => {
+                const isDisabled = method.value === 'CASH' && !cashAllowed;
+                const isSelected = effectivePaymentMethod === method.value;
+                return (
+                  <button
+                    key={method.value}
+                    type="button"
+                    disabled={isDisabled}
+                    onClick={() => setPaymentMethod(method.value)}
+                    className={`rounded-xl border p-4 text-left transition ${
+                      isDisabled
+                        ? 'cursor-not-allowed border-slate-200 bg-slate-100 opacity-55'
+                        : isSelected
+                          ? 'cursor-pointer border-kanpus-blue bg-kanpus-ice/70'
+                          : 'cursor-pointer border-kanpus-sky/40 bg-white hover:bg-slate-50'
+                    }`}
+                  >
+                    <p className="text-sm font-bold text-kanpus-navy">
+                      {method.title}
+                    </p>
+                    <p className="mt-0.5 text-xs text-kanpus-muted">
+                      {method.desc}
+                    </p>
+                  </button>
+                );
+              })}
             </div>
+            {!cashAllowed && (
+              <p className="text-xs text-kanpus-muted">
+                Pembayaran tunai hanya tersedia untuk pesanan dari 1 stan dengan metode Ambil di Stan.
+              </p>
+            )}
           </section>
         </div>
 
