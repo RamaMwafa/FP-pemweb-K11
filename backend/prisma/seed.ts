@@ -11,7 +11,7 @@ import { hashPassword } from '../src/utils/password';
 
 const prisma = new PrismaClient();
 
-async function seedUsers(passwordHash: string) {
+async function seedUsers(plainPassword: string) {
   const usersData = [
     {
       name: 'Admin Kantin Pusat',
@@ -53,10 +53,12 @@ async function seedUsers(passwordHash: string) {
   const usersByEmail = new Map<string, { id: string; name: string; email: string }>();
 
   for (const user of usersData) {
+    const passwordHash = await hashPassword(plainPassword);
     const upserted = await prisma.user.upsert({
       where: { email: user.email },
       update: {
         name: user.name,
+        passwordHash,
         role: user.role,
         isActive: true,
       },
@@ -85,6 +87,8 @@ async function seedTenants(
       boothCode: 'Stand A-01',
       description:
         'Spesialis steak, cordon bleu, dan menu western favorit mahasiswa ITS.',
+      imageUrl:
+        'https://lh3.googleusercontent.com/gps-cs-s/ANWiy9RiVhq6JgKZvJL69Z5Ys2labpBJasWRK0pNt3ofIb_7LduewIqD0h4-jhZezaR8dpNl2cMh3zarodL4XBZmzSLT7EvwGvjDwwOm-cCvKvsiWDwpk8-CtvruyqWdx6z5BlNGDoFMMtfGjklt=s1360-w1360-h1020-rw',
       isActive: true,
       isOpen: true,
     },
@@ -94,6 +98,8 @@ async function seedTenants(
       boothCode: 'Stand A-04',
       description:
         'Masakan rumahan khas Jawa Timur dan Madura dengan bumbu rempah lengkap.',
+      imageUrl:
+        'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcROkU07zMdX8jtk7-2WvL0GQyPTry65wDAOsDvEdA9PIouZOJGhgtnwCkAU&s=10',
       isActive: true,
       isOpen: true,
     },
@@ -102,6 +108,8 @@ async function seedTenants(
       name: 'Jus Buah Segar',
       boothCode: 'Stand B-02',
       description: 'Aneka jus buah segar pilihan tanpa pemanis buatan.',
+      imageUrl:
+        'https://i.gojekapi.com/darkroom/gofood-indonesia/v2/images/uploads/0604f5c1-a927-444c-9f64-13fda150a35d_Go-Biz_20220605_111300.jpeg',
       isActive: true,
       isOpen: true,
     },
@@ -110,6 +118,8 @@ async function seedTenants(
       name: 'Pipylala',
       boothCode: 'Stand B-05',
       description: 'Camilan pisang goreng crispy dengan berbagai topping manis.',
+      imageUrl:
+        'https://cdn0-production-images-kly.akamaized.net/_Sn3MVp0lymhHGr4BtuuVwYc3a4=/1280x720/smart/filters:quality(75):strip_icc():format(webp)/kly-media-production/medias/9356825/original/064573800_1790221943-ChatGPT_Image_Sep_24__2026__10_44_20_AM.jpg',
       isActive: true,
       isOpen: false, // Closed stall demo for disabled UI state
     },
@@ -129,6 +139,7 @@ async function seedTenants(
         ownerId: owner.id,
         name: tenant.name,
         description: tenant.description,
+        imageUrl: tenant.imageUrl,
         isActive: tenant.isActive,
         isOpen: tenant.isOpen,
       },
@@ -137,7 +148,7 @@ async function seedTenants(
         name: tenant.name,
         boothCode: tenant.boothCode,
         description: tenant.description,
-        imageUrl: null,
+        imageUrl: tenant.imageUrl,
         isActive: tenant.isActive,
         isOpen: tenant.isOpen,
       },
@@ -213,6 +224,8 @@ async function seedMenuItems(
       price: 18000,
       stock: 15,
       isAvailable: true,
+      imageUrl:
+        'https://www.stoneline.de/media/2b/1b/25/1773058349/knuspriges-cordon-bleu-mit-kartoffelsalat-und-gruenen-bohnen.jpg?ts=1773058349',
       tagSlugs: ['best-seller', 'halal'],
     },
     {
@@ -224,6 +237,8 @@ async function seedMenuItems(
       price: 17000,
       stock: 20,
       isAvailable: true,
+      imageUrl:
+        'https://dinnerthendessert.com/wp-content/uploads/2025/02/Chicken-Katsu.jpg',
       tagSlugs: ['halal', 'cepat-saji'],
     },
     {
@@ -235,6 +250,8 @@ async function seedMenuItems(
       price: 20000,
       stock: 1, // Low-stock item for rollback demo
       isAvailable: true,
+      imageUrl:
+        'https://www.justonecookbook.com/wp-content/uploads/2020/06/Japanese-Hamburger-Steak-Hambagu-1214-I-1-500x375.jpg',
       tagSlugs: ['halal'],
     },
     // Stand A-04: Warung Nasi Madura
@@ -247,6 +264,8 @@ async function seedMenuItems(
       price: 22000,
       stock: 12,
       isAvailable: true,
+      imageUrl:
+        'https://jagel-media.sgp1.cdn.digitaloceanspaces.com/api/listimage/v/Nasi-Telur-Dadar-0-9835faf965990560.jpg',
       tagSlugs: ['best-seller', 'pedas', 'halal'],
     },
     {
@@ -258,6 +277,8 @@ async function seedMenuItems(
       price: 16000,
       stock: 10,
       isAvailable: true,
+      imageUrl:
+        'https://i.gojekapi.com/darkroom/gofood-indonesia/v2/images/uploads/2999049a-0637-4e8d-92e1-a0b7c92a444a_Go-Biz_20250325_182359.jpeg',
       tagSlugs: ['pedas', 'halal'],
     },
     {
@@ -269,6 +290,8 @@ async function seedMenuItems(
       price: 15000,
       stock: 0, // Out-of-stock / unavailable demo
       isAvailable: false,
+      imageUrl:
+        'https://image.idn.media/post/20260220/nasi_rawon_12a62a2c-9296-4f24-a1f8-10a4d2e429f8.jpg',
       tagSlugs: ['halal'],
     },
     // Stand B-02: Jus Buah Segar
@@ -281,6 +304,8 @@ async function seedMenuItems(
       price: 10000,
       stock: 25,
       isAvailable: true,
+      imageUrl:
+        'https://image.idntimes.com/post/20230203/delicious-red-guava-juice-alongside-slice-guava-background-guavas-leaves-rustic-wood-208861-4-b25f4aa06531fff1cb924af6d8f89839.jpg',
       tagSlugs: ['best-seller', 'dingin', 'cepat-saji'],
     },
     {
@@ -292,6 +317,8 @@ async function seedMenuItems(
       price: 12000,
       stock: 18,
       isAvailable: true,
+      imageUrl:
+        'https://cdn0-production-images-kly.akamaized.net/_1VBzWw8-Jjw9y-sbJiH2wAzmBg=/0x0:1000x563/1200x675/filters:quality(75):strip_icc():format(webp)/kly-media-production/medias/4659340/original/053837600_1700672532-shutterstock_2297180289.jpg',
       tagSlugs: ['dingin', 'halal'],
     },
     {
@@ -303,6 +330,8 @@ async function seedMenuItems(
       price: 12000,
       stock: 20,
       isAvailable: true,
+      imageUrl:
+        'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQfj6gGRunOgdn99yhavqFJfTl9Hw_Plo5m91s-1j8qbyAdMwy49dHL34CX&s=10',
       tagSlugs: ['dingin', 'cepat-saji'],
     },
     // Stand B-05: Pipylala (Closed stall)
@@ -315,6 +344,8 @@ async function seedMenuItems(
       price: 15000,
       stock: 12,
       isAvailable: true,
+      imageUrl:
+        'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRUq5QrVzMTVSPZ9hGXTOWliWXH2wYxVrScYa-TFfdi-YTXXF34kmlCePB5&s=10',
       tagSlugs: ['best-seller', 'halal'],
     },
     {
@@ -326,6 +357,8 @@ async function seedMenuItems(
       price: 16000,
       stock: 8,
       isAvailable: true,
+      imageUrl:
+        'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRUq5QrVzMTVSPZ9hGXTOWliWXH2wYxVrScYa-TFfdi-YTXXF34kmlCePB5&s=10',
       tagSlugs: ['halal'],
     },
     {
@@ -337,6 +370,8 @@ async function seedMenuItems(
       price: 10000,
       stock: 20,
       isAvailable: true,
+      imageUrl:
+        'https://cdn0-production-images-kly.akamaized.net/_Sn3MVp0lymhHGr4BtuuVwYc3a4=/1280x720/smart/filters:quality(75):strip_icc():format(webp)/kly-media-production/medias/9356825/original/064573800_1790221943-ChatGPT_Image_Sep_24__2026__10_44_20_AM.jpg',
       tagSlugs: ['halal', 'cepat-saji'],
     },
   ];
@@ -363,6 +398,7 @@ async function seedMenuItems(
         price: item.price,
         stock: item.stock,
         isAvailable: item.isAvailable,
+        imageUrl: item.imageUrl,
       },
       create: {
         id: item.id,
@@ -373,7 +409,7 @@ async function seedMenuItems(
         price: item.price,
         stock: item.stock,
         isAvailable: item.isAvailable,
-        imageUrl: null,
+        imageUrl: item.imageUrl,
       },
       select: { id: true, tenantId: true, name: true, price: true },
     });
@@ -741,9 +777,7 @@ async function seedOrders(
 }
 
 async function main(): Promise<void> {
-  const demoPasswordHash = await hashPassword('password123');
-
-  const usersByEmail = await seedUsers(demoPasswordHash);
+  const usersByEmail = await seedUsers('password123');
   const tenantsByBooth = await seedTenants(usersByEmail);
   const categoriesBySlug = await seedCategories();
   const tagsBySlug = await seedTags();
