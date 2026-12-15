@@ -11,7 +11,7 @@ import { hashPassword } from '../src/utils/password';
 
 const prisma = new PrismaClient();
 
-async function seedUsers(passwordHash: string) {
+async function seedUsers(plainPassword: string) {
   const usersData = [
     {
       name: 'Admin Kantin Pusat',
@@ -53,10 +53,12 @@ async function seedUsers(passwordHash: string) {
   const usersByEmail = new Map<string, { id: string; name: string; email: string }>();
 
   for (const user of usersData) {
+    const passwordHash = await hashPassword(plainPassword);
     const upserted = await prisma.user.upsert({
       where: { email: user.email },
       update: {
         name: user.name,
+        passwordHash,
         role: user.role,
         isActive: true,
       },
@@ -741,9 +743,7 @@ async function seedOrders(
 }
 
 async function main(): Promise<void> {
-  const demoPasswordHash = await hashPassword('password123');
-
-  const usersByEmail = await seedUsers(demoPasswordHash);
+  const usersByEmail = await seedUsers('password123');
   const tenantsByBooth = await seedTenants(usersByEmail);
   const categoriesBySlug = await seedCategories();
   const tagsBySlug = await seedTags();
