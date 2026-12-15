@@ -281,12 +281,6 @@ export const categoriesApi = {
   list(): Promise<CategoryDto[]> {
     return apiFetch<CategoryDto[]>('/categories', { skipAuth: true });
   },
-  create(payload: CreateLookupRequest): Promise<CategoryDto> {
-    return apiFetch<CategoryDto>('/categories', {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    });
-  },
 };
 
 export const tagsApi = {
